@@ -14,6 +14,15 @@ const firebaseConfig = {
   measurementId: "G-JXG1M26K4N"
 };
 
+// EmailJS Configuration - Get these from https://www.emailjs.com/
+// 1. Create account at emailjs.com
+// 2. Add an email service (Gmail, Outlook, etc.)
+// 3. Create an email template with: {{to_email}}, {{verification_link}}, {{user_name}}
+// 4. Copy your Public Key, Service ID, and Template ID below
+const EMAILJS_PUBLIC_KEY = 'YOUR_EMAILJS_PUBLIC_KEY'; // e.g. 'abc123XYZ'
+const EMAILJS_SERVICE_ID = 'YOUR_SERVICE_ID'; // e.g. 'service_abc123'
+const EMAILJS_TEMPLATE_ID = 'YOUR_TEMPLATE_ID'; // e.g. 'template_xyz789'
+
 let firebaseApp = null;
 let firebaseAuth = null;
 let firestoreDb = null;
@@ -31,6 +40,28 @@ try {
   }
 } catch (err) {
   console.warn('Could not initialize Firebase client:', err);
+}
+
+// Send verification email via EmailJS
+async function sendVerificationEmail(email, verificationLink, userName) {
+  // Check if EmailJS is configured
+  if (EMAILJS_PUBLIC_KEY === 'YOUR_EMAILJS_PUBLIC_KEY') {
+    console.warn('EmailJS not configured. Set EMAILJS_PUBLIC_KEY, EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID in firebaseClient.js');
+    return { success: false, error: 'EmailJS not configured' };
+  }
+
+  try {
+    const response = await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
+      to_email: email,
+      verification_link: verificationLink,
+      user_name: userName || 'Citizen'
+    }, EMAILJS_PUBLIC_KEY);
+    console.log('✓ Verification email sent to:', email);
+    return { success: true, response };
+  } catch (error) {
+    console.error('Failed to send verification email:', error);
+    return { success: false, error: error.message };
+  }
 }
 
 // 1. Google OAuth Sign-in (Uses Firebase Popup - No redirect code exchange failure!)
@@ -160,10 +191,23 @@ async function signUpWithEmailPassword({ email, password, firstName, middleName,
     // Build verification link pointing to THIS app (not firebaseapp.com)
     const verificationLink = `${window.location.origin}/?verifyEmail=${verificationToken}`;
 
-    // For demo/testing: show verification link in console and return it
-    // In production, integrate with email service (SendGrid, EmailJS, etc.)
-    console.log('=== EMAIL VERIFICATION LINK ===', verificationLink);
-    console.log('Send this link to:', email);
+    // Send verification email via EmailJS
+    const emailResult = await sendVerificationEmail(email, verificationLink, `${firstName} ${lastName}`);
+    
+    if (!emailResult.success) {
+      console.warn('Email sending failed:', emailResult.error);
+      // Still return success but with a flag that email failed
+      await firebaseAuth.signOut();
+      return { 
+        user: { id: user.uid, email: user.email }, 
+        profile, 
+        verificationRequired: true, 
+        verificationEmailSent: false,
+        verificationLink: verificationLink,
+        verificationToken: verificationToken,
+        emailError: emailResult.error
+      };
+    }
 
     await firebaseAuth.signOut();
     return { 
@@ -251,12 +295,17 @@ async function signInWithEmailOrUsername(identifier, password) {
       }
 
       const verificationLink = `${window.location.origin}/?verifyEmail=${verificationToken}`;
+      
+      // Send verification email via EmailJS
+      const emailResult = await sendVerificationEmail(emailToUse, verificationLink, user.displayName || 'Citizen');
+      
       await firebaseAuth.signOut();
       
-      // Throw error with verification link attached
+      // Throw error with verification link attached (fallback if email fails)
       const error = new Error('EMAIL_NOT_VERIFIED');
       error.verificationLink = verificationLink;
       error.email = emailToUse;
+      error.emailSent = emailResult.success;
       throw error;
     }
 

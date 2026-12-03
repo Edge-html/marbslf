@@ -4453,11 +4453,15 @@ if (window.firebaseAdminClaim) {
               <br><small style="color: var(--text-muted);">Click to verify your email, then sign in again</small>
             </div>`;
             
+            const message = err.emailSent 
+              ? `We sent a verification email to <strong>${err.email}</strong>. Please check your inbox and click the link to verify your email.`
+              : `Your email <strong>${err.email}</strong> is not verified yet. Email sending is not configured. Here is your verification link:${linkDisplay}<br><br>Click the link to verify, then sign in again.`;
+            
             showNotificationModal({
               title: 'Email Not Verified',
-              message: `Your email <strong>${err.email}</strong> is not verified yet. Here is your verification link:${linkDisplay}<br><br>Click the link to verify, then sign in again.`,
-              btnText: 'Copy Link & Close',
-              onAction: () => {
+              message: message,
+              btnText: err.emailSent ? 'Understood' : 'Copy Link & Close',
+              onAction: err.emailSent ? undefined : () => {
                 navigator.clipboard.writeText(err.verificationLink).then(() => {
                   showToast('Verification link copied to clipboard!');
                 }).catch(() => {
@@ -4521,7 +4525,6 @@ if (window.firebaseAdminClaim) {
               $('#registerModal').classList.remove('active');
               regForm.reset();
               
-              // Show verification link directly (since we can't send emails without a backend service)
               const verifyLink = res.verificationLink || '';
               const linkDisplay = verifyLink 
                 ? `<div style="margin-top: 12px; padding: 12px; background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-md); font-size: 11px; word-break: break-all; font-family: monospace;">
@@ -4531,11 +4534,15 @@ if (window.firebaseAdminClaim) {
                   </div>`
                 : '';
               
+              const message = res.verificationEmailSent
+                ? `We sent a verification email to <strong>${email}</strong>. Please check your inbox and click the link to verify your account.`
+                : `We created your account for <strong>${email}</strong>. Email sending is not configured yet. Here is your verification link:${linkDisplay}<br><br>Click the link to verify your account.`;
+              
               showNotificationModal({
-                title: 'Account created! Verify your email',
-                message: `We created your account for <strong>${email}</strong>. Since email sending requires a backend service, here is your verification link:${linkDisplay}<br><br>In production, this link would be emailed to you automatically.`,
-                btnText: 'Copy Link & Close',
-                onAction: () => {
+                title: res.verificationEmailSent ? 'Check your email!' : 'Account created! Verify your email',
+                message: message,
+                btnText: res.verificationEmailSent ? 'Understood' : 'Copy Link & Close',
+                onAction: res.verificationEmailSent ? undefined : () => {
                   if (verifyLink) {
                     navigator.clipboard.writeText(verifyLink).then(() => {
                       showToast('Verification link copied to clipboard!');
@@ -4794,11 +4801,15 @@ if (window.firebaseAdminClaim) {
               <br><small style="color: var(--text-muted);">Click to verify your email, then sign in again</small>
             </div>`;
             
+            const message = err.emailSent 
+              ? `We sent a verification email to <strong>${err.email}</strong>. Please check your inbox and click the link to verify your email.`
+              : `Your email <strong>${err.email}</strong> is not verified yet. Email sending is not configured. Here is your verification link:${linkDisplay}<br><br>Click the link to verify, then sign in again.`;
+            
             showNotificationModal({
               title: 'Email Not Verified',
-              message: `Your email <strong>${err.email}</strong> is not verified yet. Here is your verification link:${linkDisplay}<br><br>Click the link to verify, then sign in again.`,
-              btnText: 'Copy Link & Close',
-              onAction: () => {
+              message: message,
+              btnText: err.emailSent ? 'Understood' : 'Copy Link & Close',
+              onAction: err.emailSent ? undefined : () => {
                 navigator.clipboard.writeText(err.verificationLink).then(() => {
                   showToast('Verification link copied to clipboard!');
                 }).catch(() => {
