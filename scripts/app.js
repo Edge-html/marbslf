@@ -7392,10 +7392,17 @@ if (window.firebaseAdminClaim) {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && openCustomSelect) closeCustomSelect();
   });
-  // A fixed menu cannot follow its trigger when the page or modal scrolls, so
-  // close it rather than letting it float over unrelated content.
+  // Reposition fixed menu on page scroll instead of closing it
+  window.addEventListener('scroll', () => {
+    if (openCustomSelect) {
+      const trigger = openCustomSelect.querySelector('.cs-trigger');
+      const menu = openCustomSelect.querySelector('.cs-menu');
+      if (trigger && menu && !menu.hidden) {
+        positionCustomSelectMenu(trigger, menu);
+      }
+    }
+  }, true);
   window.addEventListener('resize', () => closeCustomSelect());
-  window.addEventListener('scroll', () => closeCustomSelect(), true);
 
   /**
    * Selects also arrive after boot - modals build their markup on demand and
