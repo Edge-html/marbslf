@@ -7330,6 +7330,8 @@ if (window.firebaseAdminClaim) {
     menu.addEventListener('mousedown', (e) => e.stopPropagation());
     menu.addEventListener('touchstart', (e) => e.stopPropagation());
     menu.addEventListener('pointerdown', (e) => e.stopPropagation());
+    menu.addEventListener('touchmove', (e) => e.stopPropagation());
+    menu.addEventListener('wheel', (e) => e.stopPropagation());
 
     // Arrow keys move the highlight, Enter commits, Escape cancels.
     wrap.addEventListener('keydown', (e) => {
