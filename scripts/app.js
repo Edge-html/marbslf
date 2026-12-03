@@ -437,17 +437,24 @@
 
   // Initialize Application
 
-  // Handle email verification callback - works even if firebaseapp.com is unreachable
+  // Handle email verification callback - works with custom tokens (no Firebase Hosting needed)
   function handleEmailVerificationCallback() {
     const params = new URLSearchParams(window.location.search);
     const verified = params.get('verified');
     const oobCode = params.get('oobCode');
     const mode = params.get('mode');
     const apiKey = params.get('apiKey');
+    const customToken = params.get('verifyEmail'); // Our custom token format
 
-    if (verified === 'true' || (oobCode && mode === 'verifyEmail')) {
+    if (verified === 'true' || (oobCode && mode === 'verifyEmail') || customToken) {
       // Clean URL
       window.history.replaceState({}, document.title, window.location.pathname);
+
+      // Handle custom token verification
+      if (customToken) {
+        verifyCustomEmailToken(customToken);
+        return;
+      }
 
       if (window.firebaseAuth && oobCode) {
         // Apply the action code directly using Firebase SDK
@@ -467,6 +474,103 @@
         // Fallback if no oobCode but verified=true
         showToast('Email verified! You can now sign in.');
       }
+    }
+  }
+
+  // Verify custom email token (works without Firebase Hosting)
+  async function verifyCustomEmailToken(token) {
+    if (!token) return;
+    
+    try {
+      let verificationData = null;
+      
+      // Try Firestore first
+      if (firestoreDb) {
+        try {
+          const doc = await firestoreDb.collection('email_verifications').doc(token).get();
+          if (doc.exists) verificationData = doc.data();
+        } catch (e) {
+          console.warn('Firestore verification lookup failed:', e);
+        }
+      }
+      
+      // Fallback to local cache
+      if (!verificationData && window.marbsDB?.data?.email_verifications) {
+        verificationData = window.marbsDB.data.email_verifications.find(v => v.token === token);
+      }
+      
+      if (!verificationData) {
+        showToast('Invalid or expired verification link.');
+        return;
+      }
+      
+      // Check expiration
+      if (new Date(verificationData.expires_at) < new Date()) {
+        showToast('Verification link expired. Please register again.');
+        return;
+      }
+      
+      if (verificationData.used) {
+        showToast('This verification link has already been used.');
+        return;
+      }
+      
+      // Mark as used
+      verificationData.used = true;
+      verificationData.verified_at = new Date().toISOString();
+      
+      // Update in Firestore
+      if (firestoreDb) {
+        try {
+          await firestoreDb.collection('email_verifications').doc(token).update({
+            used: true,
+            verified_at: verificationData.verified_at
+          });
+        } catch (e) {
+          console.warn('Firestore update failed:', e);
+        }
+      }
+      
+      // Update in local cache
+      if (window.marbsDB?.data?.email_verifications) {
+        const idx = window.marbsDB.data.email_verifications.findIndex(v => v.token === token);
+        if (idx >= 0) {
+          window.marbsDB.data.email_verifications[idx] = verificationData;
+          window.marbsDB.save();
+        }
+      }
+      
+      // Update user's verification status
+      const userId = verificationData.user_id;
+      if (window.marbsDB?.data?.users) {
+        const user = window.marbsDB.data.users.find(u => u.user_id === userId);
+        if (user) {
+          user.verification_status = 'VERIFIED';
+          user.public_alias = buildPublicAlias(user, 'VERIFIED');
+          window.marbsDB.save();
+        }
+      }
+      
+      if (firestoreDb) {
+        try {
+          await firestoreDb.collection('users').doc(userId).update({
+            verification_status: 'VERIFIED',
+            public_alias: buildPublicAlias({ user_id: userId }, 'VERIFIED')
+          });
+        } catch (e) {
+          console.warn('Firestore user update failed:', e);
+        }
+      }
+      
+      showToast('Email verified successfully! You can now sign in.');
+      setTimeout(() => {
+        const loginModal = document.getElementById('loginModal');
+        if (loginModal) loginModal.classList.add('active');
+      }, 1000);
+      
+    } catch (error) {
+      console.error('Custom email verification failed:', error);
+      showToast('Verification failed. Please try again or request a new link.');
     }
   }
 
@@ -4394,12 +4498,30 @@ if (window.firebaseAdminClaim) {
             if (res && res.verificationRequired) {
               $('#registerModal').classList.remove('active');
               regForm.reset();
+              
+              // Show verification link directly (since we can't send emails without a backend service)
+              const verifyLink = res.verificationLink || '';
+              const linkDisplay = verifyLink 
+                ? `<div style="margin-top: 12px; padding: 12px; background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-md); font-size: 11px; word-break: break-all; font-family: monospace;">
+                    <strong>Your verification link:</strong><br>
+                    <a href="${verifyLink}" target="_blank" style="color: var(--primary); text-decoration: underline;">${verifyLink}</a>
+                    <br><small style="color: var(--text-muted);">Click to verify, or copy this link</small>
+                  </div>`
+                : '';
+              
               showNotificationModal({
-                title: 'Check your email to activate your account',
-                message: res.verificationEmailSent
-                  ? `We sent a confirmation link to ${email}. Open that link, then return here to sign in. Check your spam folder if it does not arrive.`
-                  : `We could not send the confirmation email to ${email}. Use Forgot Password/sign-in again later to request a fresh link, or contact the site administrator.`,
-                btnText: 'Understood'
+                title: 'Account created! Verify your email',
+                message: `We created your account for <strong>${email}</strong>. Since email sending requires a backend service, here is your verification link:${linkDisplay}<br><br>In production, this link would be emailed to you automatically.`,
+                btnText: 'Copy Link & Close',
+                onAction: () => {
+                  if (verifyLink) {
+                    navigator.clipboard.writeText(verifyLink).then(() => {
+                      showToast('Verification link copied to clipboard!');
+                    }).catch(() => {
+                      showToast('Link ready to copy manually');
+                    });
+                  }
+                }
               });
               return;
             }
@@ -4693,12 +4815,29 @@ if (window.firebaseAdminClaim) {
             });
             if (res && res.verificationRequired) {
               lpRegForm.reset();
+              
+              const verifyLink = res.verificationLink || '';
+              const linkDisplay = verifyLink 
+                ? `<div style="margin-top: 12px; padding: 12px; background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-md); font-size: 11px; word-break: break-all; font-family: monospace;">
+                    <strong>Your verification link:</strong><br>
+                    <a href="${verifyLink}" target="_blank" style="color: var(--primary); text-decoration: underline;">${verifyLink}</a>
+                    <br><small style="color: var(--text-muted);">Click to verify, or copy this link</small>
+                  </div>`
+                : '';
+              
               showNotificationModal({
-                title: 'Check your email to activate your account',
-              message: res.verificationEmailSent
-                ? `We sent a confirmation link to ${email}. Open that link, then return here to sign in. Check your spam folder if it does not arrive.`
-                : `We could not send the confirmation email to ${email}. Use Forgot Password/sign-in again later to request a fresh link, or contact the site administrator.`,
-                btnText: 'Understood'
+                title: 'Account created! Verify your email',
+                message: `We created your account for <strong>${email}</strong>. Since email sending requires a backend service, here is your verification link:${linkDisplay}<br><br>In production, this link would be emailed to you automatically.`,
+                btnText: 'Copy Link & Close',
+                onAction: () => {
+                  if (verifyLink) {
+                    navigator.clipboard.writeText(verifyLink).then(() => {
+                      showToast('Verification link copied to clipboard!');
+                    }).catch(() => {
+                      showToast('Link ready to copy manually');
+                    });
+                  }
+                }
               });
               return;
             }

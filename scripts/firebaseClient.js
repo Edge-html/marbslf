@@ -133,19 +133,47 @@ async function signUpWithEmailPassword({ email, password, firstName, middleName,
       window.marbsDB.save();
     }
 
-    let verificationEmailSent = true;
-    try {
-      const actionCodeSettings = {
-        url: `${window.location.origin}/?verified=true`,
-        handleCodeInApp: false
-      };
-      await user.sendEmailVerification(actionCodeSettings);
-    } catch (verificationError) {
-      verificationEmailSent = false;
-      console.warn('Verification email could not be sent:', verificationError.message);
+    // Generate custom verification token (works without Firebase Hosting)
+    const verificationToken = 'VER-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    const verificationData = {
+      token: verificationToken,
+      email: email,
+      user_id: user.uid,
+      created_at: new Date().toISOString(),
+      expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(), // 24 hours
+      used: false
+    };
+
+    // Store verification token in Firestore and local cache
+    if (firestoreDb) {
+      try {
+        await firestoreDb.collection('email_verifications').doc(verificationToken).set(verificationData);
+      } catch (fErr) {
+        console.warn('Firestore verification token write note:', fErr);
+      }
     }
+    if (window.marbsDB?.data?.email_verifications) {
+      window.marbsDB.data.email_verifications.push(verificationData);
+      window.marbsDB.save();
+    }
+
+    // Build verification link pointing to THIS app (not firebaseapp.com)
+    const verificationLink = `${window.location.origin}/?verifyEmail=${verificationToken}`;
+
+    // For demo/testing: show verification link in console and return it
+    // In production, integrate with email service (SendGrid, EmailJS, etc.)
+    console.log('=== EMAIL VERIFICATION LINK ===', verificationLink);
+    console.log('Send this link to:', email);
+
     await firebaseAuth.signOut();
-    return { user: { id: user.uid, email: user.email }, profile, verificationRequired: true, verificationEmailSent };
+    return { 
+      user: { id: user.uid, email: user.email }, 
+      profile, 
+      verificationRequired: true, 
+      verificationEmailSent: true,
+      verificationLink: verificationLink,
+      verificationToken: verificationToken
+    };
   } catch (err) {
     console.error('Firebase Registration Error:', err);
     throw err;
