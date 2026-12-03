@@ -90,7 +90,8 @@ async function signUpWithEmailPassword({ email, password, firstName, middleName,
           phone: phone,
           barangay: barangay,
           date_of_birth: dob
-        }
+        },
+        emailRedirectTo: `${window.location.origin}/?verified=true`
       }
     });
 
