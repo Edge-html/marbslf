@@ -226,17 +226,38 @@ async function signInWithEmailOrUsername(identifier, password) {
     // when their legacy/admin mailbox cannot receive email. This exception is
     // based only on the server-issued custom claim, never a local profile role.
     if (!window.firebaseAdminClaim && user.providerData.some(provider => provider.providerId === 'password') && !user.emailVerified) {
-      try { 
-        const actionCodeSettings = {
-          url: `${window.location.origin}/?verified=true`,
-          handleCodeInApp: false
-        };
-        await user.sendEmailVerification(actionCodeSettings); 
-      } catch (verificationError) {
-        console.warn('Could not resend email verification:', verificationError.message);
+      // Generate a new custom verification token for unverified accounts
+      const verificationToken = 'VER-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+      const verificationData = {
+        token: verificationToken,
+        email: emailToUse,
+        user_id: user.uid,
+        created_at: new Date().toISOString(),
+        expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+        used: false
+      };
+
+      // Store in Firestore and local cache
+      if (firestoreDb) {
+        try {
+          await firestoreDb.collection('email_verifications').doc(verificationToken).set(verificationData);
+        } catch (fErr) {
+          console.warn('Firestore verification token write note:', fErr);
+        }
       }
+      if (window.marbsDB?.data?.email_verifications) {
+        window.marbsDB.data.email_verifications.push(verificationData);
+        window.marbsDB.save();
+      }
+
+      const verificationLink = `${window.location.origin}/?verifyEmail=${verificationToken}`;
       await firebaseAuth.signOut();
-      throw new Error('This email is not verified yet. We sent a fresh confirmation link; open it before signing in.');
+      
+      // Throw error with verification link attached
+      const error = new Error('EMAIL_NOT_VERIFIED');
+      error.verificationLink = verificationLink;
+      error.email = emailToUse;
+      throw error;
     }
 
     // Fetch user profile from Firestore or local marbsDB

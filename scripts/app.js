@@ -4445,7 +4445,29 @@ if (window.firebaseAdminClaim) {
           }
           showToast(`Welcome back, ${currentUser.first_name}!`);
         } catch (err) {
-          alert('Login Failed: ' + (err.message || 'Please check your email and password.'));
+          if (err.message === 'EMAIL_NOT_VERIFIED' && err.verificationLink) {
+            // Show verification link for unverified account
+            const linkDisplay = `<div style="margin-top: 12px; padding: 12px; background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-md); font-size: 11px; word-break: break-all; font-family: monospace;">
+              <strong>Your verification link:</strong><br>
+              <a href="${err.verificationLink}" target="_blank" style="color: var(--primary); text-decoration: underline;">${err.verificationLink}</a>
+              <br><small style="color: var(--text-muted);">Click to verify your email, then sign in again</small>
+            </div>`;
+            
+            showNotificationModal({
+              title: 'Email Not Verified',
+              message: `Your email <strong>${err.email}</strong> is not verified yet. Here is your verification link:${linkDisplay}<br><br>Click the link to verify, then sign in again.`,
+              btnText: 'Copy Link & Close',
+              onAction: () => {
+                navigator.clipboard.writeText(err.verificationLink).then(() => {
+                  showToast('Verification link copied to clipboard!');
+                }).catch(() => {
+                  showToast('Link ready to copy manually');
+                });
+              }
+            });
+          } else {
+            alert('Login Failed: ' + (err.message || 'Please check your email and password.'));
+          }
         } finally {
           submitBtn.textContent = origText;
           submitBtn.disabled = false;
@@ -4764,7 +4786,29 @@ if (window.firebaseAdminClaim) {
           }
           showToast(`Welcome to MarbsLF, ${currentUser.first_name}!`);
         } catch (err) {
-          alert('Login Failed: ' + (err.message || 'Please check your email and password.'));
+          if (err.message === 'EMAIL_NOT_VERIFIED' && err.verificationLink) {
+            // Show verification link for unverified account
+            const linkDisplay = `<div style="margin-top: 12px; padding: 12px; background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-md); font-size: 11px; word-break: break-all; font-family: monospace;">
+              <strong>Your verification link:</strong><br>
+              <a href="${err.verificationLink}" target="_blank" style="color: var(--primary); text-decoration: underline;">${err.verificationLink}</a>
+              <br><small style="color: var(--text-muted);">Click to verify your email, then sign in again</small>
+            </div>`;
+            
+            showNotificationModal({
+              title: 'Email Not Verified',
+              message: `Your email <strong>${err.email}</strong> is not verified yet. Here is your verification link:${linkDisplay}<br><br>Click the link to verify, then sign in again.`,
+              btnText: 'Copy Link & Close',
+              onAction: () => {
+                navigator.clipboard.writeText(err.verificationLink).then(() => {
+                  showToast('Verification link copied to clipboard!');
+                }).catch(() => {
+                  showToast('Link ready to copy manually');
+                });
+              }
+            });
+          } else {
+            alert('Login Failed: ' + (err.message || 'Please check your email and password.'));
+          }
         } finally {
           submitBtn.innerHTML = origText;
           submitBtn.disabled = false;
