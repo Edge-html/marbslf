@@ -47,10 +47,11 @@ async function sendVerificationEmail(email, verificationLink, userName) {
   try {
     // Check if EmailJS SDK is loaded
     if (typeof emailjs === 'undefined') {
-      console.error('EmailJS SDK not loaded');
+      console.error('EmailJS SDK not loaded - check script order in index.html');
       return { success: false, error: 'EmailJS SDK not loaded' };
     }
 
+    console.log('Sending verification email to:', email);
     const response = await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
       to_email: email,
       verification_link: verificationLink,
@@ -58,7 +59,7 @@ async function sendVerificationEmail(email, verificationLink, userName) {
       reply_to: 'noreply@marbslf.vercel.app'
     }, EMAILJS_PUBLIC_KEY);
     
-    console.log('✓ Verification email sent to:', email);
+    console.log('✓ Verification email sent to:', email, 'Status:', response.status);
     return { success: true, response };
   } catch (error) {
     console.error('Failed to send verification email:', error);
