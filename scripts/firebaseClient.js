@@ -19,9 +19,9 @@ const firebaseConfig = {
 // 2. Add an email service (Gmail, Outlook, etc.)
 // 3. Create an email template with: {{to_email}}, {{verification_link}}, {{user_name}}
 // 4. Copy your Public Key, Service ID, and Template ID below
-const EMAILJS_PUBLIC_KEY = 'YOUR_EMAILJS_PUBLIC_KEY'; // e.g. 'abc123XYZ'
-const EMAILJS_SERVICE_ID = 'YOUR_SERVICE_ID'; // e.g. 'service_abc123'
-const EMAILJS_TEMPLATE_ID = 'YOUR_TEMPLATE_ID'; // e.g. 'template_xyz789'
+const EMAILJS_PUBLIC_KEY = 'KMt2DrT8ZlKnjTaKh';
+const EMAILJS_SERVICE_ID = 'service_wgp1fhd';
+const EMAILJS_TEMPLATE_ID = 'template_waxreim';
 
 let firebaseApp = null;
 let firebaseAuth = null;

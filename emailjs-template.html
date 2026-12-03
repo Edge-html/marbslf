@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { font-family: Arial, sans-serif; background: #f5f5f5; margin: 0; padding: 20px; }
+    .container { max-width: 500px; margin: 0 auto; background: #fff; border-radius: 8px; padding: 30px; }
+    .header { text-align: center; border-bottom: 2px solid #713f12; padding-bottom: 15px; margin-bottom: 20px; }
+    .header h1 { color: #713f12; margin: 0; font-size: 24px; }
+    .content { color: #333; line-height: 1.6; }
+    .btn { display: inline-block; background: #713f12; color: #fff; padding: 12px 24px; border-radius: 6px; text-decoration: none; font-weight: bold; margin: 20px 0; }
+    .btn:hover { background: #5a3310; }
+    .footer { text-align: center; margin-top: 20px; color: #999; font-size: 12px; }
+    .link-box { background: #f9f9f9; border: 1px solid #ddd; border-radius: 6px; padding: 10px; word-break: break-all; font-size: 11px; color: #666; margin: 10px 0; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>MarbsLF</h1>
+    </div>
+    <div class="content">
+      <p>Hi {{user_name}},</p>
+      <p>Welcome to <strong>MarbsLF</strong> - Koronadal Lost & Found Platform!</p>
+      <p>Please verify your email address to activate your account and start posting or claiming lost items.</p>
+      <p style="text-align: center;">
+        <a href="{{verification_link}}" class="btn">Verify Email Address</a>
+      </p>
+      <p>Or copy and paste this link into your browser:</p>
+      <div class="link-box">{{verification_link}}</div>
+      <p>This link expires in 24 hours.</p>
+      <p>If you didn't create an account, you can safely ignore this email.</p>
+    </div>
+    <div class="footer">
+      <p>&copy; 2026 MarbsLF. All rights reserved.</p>
+    </div>
+  </div>
+</body>
+</html>
