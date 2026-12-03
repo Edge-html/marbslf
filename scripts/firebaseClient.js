@@ -44,23 +44,25 @@ try {
 
 // Send verification email via EmailJS
 async function sendVerificationEmail(email, verificationLink, userName) {
-  // Check if EmailJS is configured
-  if (EMAILJS_PUBLIC_KEY === 'YOUR_EMAILJS_PUBLIC_KEY') {
-    console.warn('EmailJS not configured. Set EMAILJS_PUBLIC_KEY, EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID in firebaseClient.js');
-    return { success: false, error: 'EmailJS not configured' };
-  }
-
   try {
+    // Check if EmailJS SDK is loaded
+    if (typeof emailjs === 'undefined') {
+      console.error('EmailJS SDK not loaded');
+      return { success: false, error: 'EmailJS SDK not loaded' };
+    }
+
     const response = await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
       to_email: email,
       verification_link: verificationLink,
-      user_name: userName || 'Citizen'
+      user_name: userName || 'Citizen',
+      reply_to: 'noreply@marbslf.vercel.app'
     }, EMAILJS_PUBLIC_KEY);
+    
     console.log('✓ Verification email sent to:', email);
     return { success: true, response };
   } catch (error) {
     console.error('Failed to send verification email:', error);
-    return { success: false, error: error.message };
+    return { success: false, error: error.message || 'Failed to send email' };
   }
 }
 

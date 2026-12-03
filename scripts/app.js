@@ -4445,30 +4445,20 @@ if (window.firebaseAdminClaim) {
           }
           showToast(`Welcome back, ${currentUser.first_name}!`);
         } catch (err) {
-          if (err.message === 'EMAIL_NOT_VERIFIED' && err.verificationLink) {
-            // Show verification link for unverified account
-            const linkDisplay = `<div style="margin-top: 12px; padding: 12px; background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-md); font-size: 11px; word-break: break-all; font-family: monospace;">
-              <strong>Your verification link:</strong><br>
-              <a href="${err.verificationLink}" target="_blank" style="color: var(--primary); text-decoration: underline;">${err.verificationLink}</a>
-              <br><small style="color: var(--text-muted);">Click to verify your email, then sign in again</small>
-            </div>`;
-            
-            const message = err.emailSent 
-              ? `We sent a verification email to <strong>${err.email}</strong>. Please check your inbox and click the link to verify your email.`
-              : `Your email <strong>${err.email}</strong> is not verified yet. Email sending is not configured. Here is your verification link:${linkDisplay}<br><br>Click the link to verify, then sign in again.`;
-            
-            showNotificationModal({
-              title: 'Email Not Verified',
-              message: message,
-              btnText: err.emailSent ? 'Understood' : 'Copy Link & Close',
-              onAction: err.emailSent ? undefined : () => {
-                navigator.clipboard.writeText(err.verificationLink).then(() => {
-                  showToast('Verification link copied to clipboard!');
-                }).catch(() => {
-                  showToast('Link ready to copy manually');
-                });
-              }
-            });
+          if (err.message === 'EMAIL_NOT_VERIFIED') {
+            if (err.emailSent) {
+              showNotificationModal({
+                title: 'Email Not Verified',
+                message: `We sent a verification email to <strong>${err.email}</strong>. Please check your inbox and click the link to verify your email, then sign in again.`,
+                btnText: 'Understood'
+              });
+            } else {
+              showNotificationModal({
+                title: 'Email Not Verified',
+                message: `Your email <strong>${err.email}</strong> is not verified yet. We could not send the verification email. Please try again later or contact support.`,
+                btnText: 'Understood'
+              });
+            }
           } else {
             alert('Login Failed: ' + (err.message || 'Please check your email and password.'));
           }
@@ -4525,33 +4515,19 @@ if (window.firebaseAdminClaim) {
               $('#registerModal').classList.remove('active');
               regForm.reset();
               
-              const verifyLink = res.verificationLink || '';
-              const linkDisplay = verifyLink 
-                ? `<div style="margin-top: 12px; padding: 12px; background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-md); font-size: 11px; word-break: break-all; font-family: monospace;">
-                    <strong>Your verification link:</strong><br>
-                    <a href="${verifyLink}" target="_blank" style="color: var(--primary); text-decoration: underline;">${verifyLink}</a>
-                    <br><small style="color: var(--text-muted);">Click to verify, or copy this link</small>
-                  </div>`
-                : '';
-              
-              const message = res.verificationEmailSent
-                ? `We sent a verification email to <strong>${email}</strong>. Please check your inbox and click the link to verify your account.`
-                : `We created your account for <strong>${email}</strong>. Email sending is not configured yet. Here is your verification link:${linkDisplay}<br><br>Click the link to verify your account.`;
-              
-              showNotificationModal({
-                title: res.verificationEmailSent ? 'Check your email!' : 'Account created! Verify your email',
-                message: message,
-                btnText: res.verificationEmailSent ? 'Understood' : 'Copy Link & Close',
-                onAction: res.verificationEmailSent ? undefined : () => {
-                  if (verifyLink) {
-                    navigator.clipboard.writeText(verifyLink).then(() => {
-                      showToast('Verification link copied to clipboard!');
-                    }).catch(() => {
-                      showToast('Link ready to copy manually');
-                    });
-                  }
-                }
-              });
+              if (res.verificationEmailSent) {
+                showNotificationModal({
+                  title: 'Check your email!',
+                  message: `We sent a verification email to <strong>${email}</strong>. Please check your inbox and click the link to verify your account.`,
+                  btnText: 'Understood'
+                });
+              } else {
+                showNotificationModal({
+                  title: 'Registration Failed',
+                  message: `We could not send the verification email to <strong>${email}</strong>. Please try again later or contact support.`,
+                  btnText: 'Understood'
+                });
+              }
               return;
             }
 
@@ -4793,30 +4769,20 @@ if (window.firebaseAdminClaim) {
           }
           showToast(`Welcome to MarbsLF, ${currentUser.first_name}!`);
         } catch (err) {
-          if (err.message === 'EMAIL_NOT_VERIFIED' && err.verificationLink) {
-            // Show verification link for unverified account
-            const linkDisplay = `<div style="margin-top: 12px; padding: 12px; background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-md); font-size: 11px; word-break: break-all; font-family: monospace;">
-              <strong>Your verification link:</strong><br>
-              <a href="${err.verificationLink}" target="_blank" style="color: var(--primary); text-decoration: underline;">${err.verificationLink}</a>
-              <br><small style="color: var(--text-muted);">Click to verify your email, then sign in again</small>
-            </div>`;
-            
-            const message = err.emailSent 
-              ? `We sent a verification email to <strong>${err.email}</strong>. Please check your inbox and click the link to verify your email.`
-              : `Your email <strong>${err.email}</strong> is not verified yet. Email sending is not configured. Here is your verification link:${linkDisplay}<br><br>Click the link to verify, then sign in again.`;
-            
-            showNotificationModal({
-              title: 'Email Not Verified',
-              message: message,
-              btnText: err.emailSent ? 'Understood' : 'Copy Link & Close',
-              onAction: err.emailSent ? undefined : () => {
-                navigator.clipboard.writeText(err.verificationLink).then(() => {
-                  showToast('Verification link copied to clipboard!');
-                }).catch(() => {
-                  showToast('Link ready to copy manually');
-                });
-              }
-            });
+          if (err.message === 'EMAIL_NOT_VERIFIED') {
+            if (err.emailSent) {
+              showNotificationModal({
+                title: 'Email Not Verified',
+                message: `We sent a verification email to <strong>${err.email}</strong>. Please check your inbox and click the link to verify your email, then sign in again.`,
+                btnText: 'Understood'
+              });
+            } else {
+              showNotificationModal({
+                title: 'Email Not Verified',
+                message: `Your email <strong>${err.email}</strong> is not verified yet. We could not send the verification email. Please try again later or contact support.`,
+                btnText: 'Understood'
+              });
+            }
           } else {
             alert('Login Failed: ' + (err.message || 'Please check your email and password.'));
           }
@@ -4871,29 +4837,19 @@ if (window.firebaseAdminClaim) {
             if (res && res.verificationRequired) {
               lpRegForm.reset();
               
-              const verifyLink = res.verificationLink || '';
-              const linkDisplay = verifyLink 
-                ? `<div style="margin-top: 12px; padding: 12px; background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-md); font-size: 11px; word-break: break-all; font-family: monospace;">
-                    <strong>Your verification link:</strong><br>
-                    <a href="${verifyLink}" target="_blank" style="color: var(--primary); text-decoration: underline;">${verifyLink}</a>
-                    <br><small style="color: var(--text-muted);">Click to verify, or copy this link</small>
-                  </div>`
-                : '';
-              
-              showNotificationModal({
-                title: 'Account created! Verify your email',
-                message: `We created your account for <strong>${email}</strong>. Since email sending requires a backend service, here is your verification link:${linkDisplay}<br><br>In production, this link would be emailed to you automatically.`,
-                btnText: 'Copy Link & Close',
-                onAction: () => {
-                  if (verifyLink) {
-                    navigator.clipboard.writeText(verifyLink).then(() => {
-                      showToast('Verification link copied to clipboard!');
-                    }).catch(() => {
-                      showToast('Link ready to copy manually');
-                    });
-                  }
-                }
-              });
+              if (res.verificationEmailSent) {
+                showNotificationModal({
+                  title: 'Check your email!',
+                  message: `We sent a verification email to <strong>${email}</strong>. Please check your inbox and click the link to verify your account.`,
+                  btnText: 'Understood'
+                });
+              } else {
+                showNotificationModal({
+                  title: 'Registration Failed',
+                  message: `We could not send the verification email to <strong>${email}</strong>. Please try again later or contact support.`,
+                  btnText: 'Understood'
+                });
+              }
               return;
             }
             if (res && res.user) {
