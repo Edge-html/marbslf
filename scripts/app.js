@@ -436,6 +436,41 @@
   }
 
   // Initialize Application
+
+  // Handle email verification callback - works even if firebaseapp.com is unreachable
+  function handleEmailVerificationCallback() {
+    const params = new URLSearchParams(window.location.search);
+    const verified = params.get('verified');
+    const oobCode = params.get('oobCode');
+    const mode = params.get('mode');
+    const apiKey = params.get('apiKey');
+
+    if (verified === 'true' || (oobCode && mode === 'verifyEmail')) {
+      // Clean URL
+      window.history.replaceState({}, document.title, window.location.pathname);
+
+      if (window.firebaseAuth && oobCode) {
+        // Apply the action code directly using Firebase SDK
+        window.firebaseAuth.applyActionCode(oobCode)
+          .then(() => {
+            showToast('Email verified successfully! You can now sign in.');
+            setTimeout(() => {
+              const loginModal = document.getElementById('loginModal');
+              if (loginModal) loginModal.classList.add('active');
+            }, 1000);
+          })
+          .catch((error) => {
+            console.error('Email verification failed:', error);
+            showToast('Verification link expired or invalid. Please request a new one.');
+          });
+      } else if (verified === 'true') {
+        // Fallback if no oobCode but verified=true
+        showToast('Email verified! You can now sign in.');
+      }
+    }
+  }
+
+  // Initialize Application
   function initApp() {
     populateBarangaySelects();
     wireBarangaySelects();
@@ -482,6 +517,9 @@
     const initialView = routeFromUrl || resolveDefaultView();
     navigateToView(initialView, { replaceHistory: true });
     isRouterReady = true;
+
+    // Handle email verification callback from Firebase
+    handleEmailVerificationCallback();
 
     // Sync posts from Firestore cloud so posts are always up to date for guests and logged-in users
     if (window.marbsDB && typeof window.marbsDB.syncWithFirestore === 'function') {
