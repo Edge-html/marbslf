@@ -135,7 +135,11 @@ async function signUpWithEmailPassword({ email, password, firstName, middleName,
 
     let verificationEmailSent = true;
     try {
-      await user.sendEmailVerification();
+      const actionCodeSettings = {
+        url: `${window.location.origin}/?verified=true`,
+        handleCodeInApp: false
+      };
+      await user.sendEmailVerification(actionCodeSettings);
     } catch (verificationError) {
       verificationEmailSent = false;
       console.warn('Verification email could not be sent:', verificationError.message);
@@ -194,7 +198,13 @@ async function signInWithEmailOrUsername(identifier, password) {
     // when their legacy/admin mailbox cannot receive email. This exception is
     // based only on the server-issued custom claim, never a local profile role.
     if (!window.firebaseAdminClaim && user.providerData.some(provider => provider.providerId === 'password') && !user.emailVerified) {
-      try { await user.sendEmailVerification(); } catch (verificationError) {
+      try { 
+        const actionCodeSettings = {
+          url: `${window.location.origin}/?verified=true`,
+          handleCodeInApp: false
+        };
+        await user.sendEmailVerification(actionCodeSettings); 
+      } catch (verificationError) {
         console.warn('Could not resend email verification:', verificationError.message);
       }
       await firebaseAuth.signOut();
