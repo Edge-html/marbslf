@@ -705,16 +705,18 @@ class MarbsLFDatabase {
     let user = this.data.users.find(u => u.user_id === this.data.current_user_id || u.email === this.data.current_user_id) || null;
     if (!user) return null;
 
-    // Auto-heal / sync verification status against id_verifications and admin roles
-    if (user.role === 'ADMIN') {
+    // Auto-heal verification status from an approved record. Match by the
+    // immutable user id (or the exact email it was filed under) only - never
+    // by legal name, because two citizens can share a name and a name match
+    // would silently verify the wrong account.
+    const isTrustedAdmin = user.role === 'ADMIN' &&
+      (window.firebaseAdminClaim === true || user.user_id === 'USR-ADMIN');
+    if (isTrustedAdmin) {
       user.verification_status = 'VERIFIED';
     } else if (user.verification_status !== 'VERIFIED' && Array.isArray(this.data.id_verifications)) {
-      const uFullName = `${user.first_name || ''} ${user.last_name || ''}`.trim().toLowerCase();
       const hasApprovedVer = this.data.id_verifications.some(v => {
         if (v.status !== 'VERIFIED') return false;
-        const idMatch = v.user_id && (v.user_id === user.user_id || v.user_id === user.email);
-        const nameMatch = v.full_legal_name && v.full_legal_name.trim().toLowerCase() === uFullName;
-        return idMatch || nameMatch;
+        return Boolean(v.user_id) && (v.user_id === user.user_id || v.user_id === user.email);
       });
       if (hasApprovedVer) {
         user.verification_status = 'VERIFIED';

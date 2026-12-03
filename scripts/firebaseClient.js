@@ -75,7 +75,7 @@ async function signInWithGoogle() {
 }
 
 // 2. Real Email & Password Registration
-async function signUpWithEmailPassword({ email, password, firstName, middleName, lastName, dob, phone, username, barangay }) {
+async function signUpWithEmailPassword({ email, password, firstName, middleName, lastName, dob, phone, username, barangay, outsideAddress }) {
   if (!firebaseAuth) return null;
 
   try {
@@ -99,8 +99,9 @@ async function signUpWithEmailPassword({ email, password, firstName, middleName,
       phone: phone || '',
       username: username || email.split('@')[0],
       barangay: barangay || 'Zone II',
+      outside_address: outsideAddress || '',
       province: 'South Cotabato',
-      city: 'Koronadal City',
+      city: outsideAddress || 'Koronadal City',
       account_status: 'ACTIVE',
       verification_status: 'UNVERIFIED',
       points_balance: 50,
@@ -230,7 +231,7 @@ async function signInWithEmailOrUsername(identifier, password) {
         username: user.email.split('@')[0],
         role: 'USER',
         account_status: 'ACTIVE',
-        verification_status: 'VERIFIED',
+        verification_status: 'UNVERIFIED',
         points_balance: 50
       };
     }
@@ -330,13 +331,15 @@ async function syncFirebaseUserProfile(user) {
     existingLocalUser = window.marbsDB.data.users.find(u => u.user_id === user.uid || u.email === user.email);
   }
 
-  // Preserve VERIFIED status if local user or local id_verifications says VERIFIED
-  let finalVerStatus = (profile && profile.verification_status) || 'UNVERIFIED';
-  if (existingLocalUser && existingLocalUser.verification_status === 'VERIFIED') {
-    finalVerStatus = 'VERIFIED';
-  } else if (window.marbsDB && Array.isArray(window.marbsDB.data.id_verifications)) {
-    const hasApproved = window.marbsDB.data.id_verifications.some(v => 
-      (v.user_id === user.uid || v.user_id === user.email) && v.status === 'VERIFIED'
+  // Verification is only ever promoted by an administrator-approved record or
+  // by the profile Firestore already holds. A stale local "VERIFIED" flag on
+  // its own is not evidence and must not bypass the gate.
+  let finalVerStatus = (profile && profile.verification_status === 'VERIFIED') ? 'VERIFIED' : 'UNVERIFIED';
+  if (window.marbsDB && Array.isArray(window.marbsDB.data.id_verifications)) {
+    const hasApproved = window.marbsDB.data.id_verifications.some(v =>
+      v.status === 'VERIFIED' &&
+      Boolean(v.user_id) &&
+      (v.user_id === user.uid || v.user_id === user.email)
     );
     if (hasApproved) finalVerStatus = 'VERIFIED';
   }
@@ -365,8 +368,9 @@ async function syncFirebaseUserProfile(user) {
     username: (profile && profile.username) || (existingLocalUser && existingLocalUser.username) || user.email.split('@')[0],
     avatar_url: avatarUrl || (existingLocalUser && existingLocalUser.avatar_url) || '',
     barangay: (profile && profile.barangay) || (existingLocalUser && existingLocalUser.barangay) || 'Zone II',
-    province: 'South Cotabato',
-    city: 'Koronadal City',
+    outside_address: (profile && profile.outside_address) || (existingLocalUser && existingLocalUser.outside_address) || '',
+    province: (profile && profile.province) || (existingLocalUser && existingLocalUser.province) || 'South Cotabato',
+    city: (profile && profile.city) || (existingLocalUser && existingLocalUser.city) || 'Koronadal City',
     account_status: 'ACTIVE',
     verification_status: finalVerStatus,
     points_balance: (profile && profile.points_balance !== undefined) ? profile.points_balance : (existingLocalUser ? existingLocalUser.points_balance : 50),
@@ -401,7 +405,9 @@ async function syncFirebaseUserProfile(user) {
   }
   if (userObj.role === 'ADMIN' && typeof window.navigateToView === 'function') {
     const savedView = localStorage.getItem('marbslf_active_view');
-    if (!savedView || savedView === 'home' || savedView === 'admin' || savedView === 'landing') {
+    // Only drop an admin into the portal when there is no explicit route. If
+    // they last chose the public feed, respect that choice on refresh.
+    if (!savedView) {
       window.navigateToView('admin');
     }
   } else if (typeof window.renderFeed === 'function') {

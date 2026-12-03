@@ -1524,9 +1524,205 @@ body[data-surface="landing"] #homeHero {
 .ig-post-media {
   position: relative;
   background: #000;
-  aspect-ratio: 3 / 2;
-  max-height: 480px;
+  aspect-ratio: 16 / 9;
+  max-height: 340px;
   overflow: hidden;
+}
+
+/* Text-only report: state the absence of a photo instead of leaving a hole. */
+.ig-post-nophoto {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 14px 4px;
+  padding: 14px 16px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.ig-post-nophoto svg {
+  flex: 0 0 auto;
+  opacity: 0.7;
+}
+
+.map-purpose-note {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-muted);
+  margin: 10px 0 0;
+}
+
+.section-subtitle {
+  font-size: 11px;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+}
+
+.feed-quick-filters {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 12px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.feed-quick-filters::-webkit-scrollbar {
+  display: none;
+}
+
+.feed-filter-btn {
+  flex: 0 0 auto;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  padding: 6px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.feed-filter-btn:hover {
+  border-color: var(--text-subtle);
+  color: var(--text-main);
+}
+
+.feed-filter-btn.active {
+  background: var(--navy-dark);
+  border-color: var(--navy-dark);
+  color: #fff;
+}
+
+.active-area-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-alt);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.active-area-notice[hidden] {
+  display: none;
+}
+
+.active-area-notice strong {
+  color: var(--text-main);
+}
+
+.active-area-notice button {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--primary-yellow-text);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* Long ID-verification terms stay readable without pushing the submit
+   buttons off a phone screen. */
+.id-terms-box {
+  max-height: 220px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 14px 0 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-alt);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.id-terms-box h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--text-main);
+}
+
+.id-terms-box p {
+  margin: 0 0 8px;
+}
+
+.id-terms-box p:last-child {
+  margin-bottom: 0;
+}
+
+.id-consent-row {
+  margin-bottom: 10px;
+}
+
+/* The free-text address only exists for citizens outside Koronadal. Some
+   display rules on .form-group would otherwise override the hidden attribute. */
+[data-outside-address][hidden],
+.form-group[hidden] {
+  display: none !important;
+}
+
+/* Verification reminder shown to signed-in, unverified citizens. */
+.unverified-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 18px;
+  padding: 12px 16px;
+  border: 1px solid rgba(192, 138, 30, 0.35);
+  border-radius: var(--radius-md);
+  background: #FDF6E3;
+  color: #5A4711;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.unverified-banner[hidden] {
+  display: none;
+}
+
+.unverified-banner svg {
+  flex: 0 0 auto;
+  color: #A8791B;
+}
+
+.unverified-banner div {
+  flex: 1;
+  min-width: 0;
+}
+
+.unverified-banner strong {
+  display: block;
+  color: #3E310C;
+}
+
+.unverified-banner .btn {
+  flex: 0 0 auto;
+  font-size: 12px;
+  padding: 7px 14px;
+}
+
+@media (max-width: 640px) {
+  .unverified-banner {
+    flex-wrap: wrap;
+  }
+
+  .unverified-banner .btn {
+    width: 100%;
+  }
 }
 
 .ig-post-track {
@@ -5625,6 +5821,7 @@ textarea:focus,
   position: relative;
   display: inline-block;
   min-width: 0;
+  max-width: 100%;
 }
 
 select.cs-native {
@@ -5724,9 +5921,11 @@ select.cs-native {
   background: transparent;
   border: none;
   border-radius: var(--radius-sm);
-  padding: 8px 10px;
+  padding: 10px 10px;
   cursor: pointer;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
   transition: background-color 0.2s ease-out, color 0.2s ease-out;
 }
 

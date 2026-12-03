@@ -16,7 +16,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,500&display=swap" rel="stylesheet">
   
   <!-- Main Stylesheet -->
-  <link rel="stylesheet" href="styles/main.css?v=62">
+  <link rel="stylesheet" href="styles/main.css?v=63">
   <link rel="stylesheet" href="styles/ux-polish.css?v=2">
 </head>
 <body>
@@ -563,18 +563,16 @@
                     </div>
                     <div class="form-group" style="margin-bottom: 0;">
                       <label class="form-label" for="lpRegBarangay" style="font-size: 12px; color: #0B0B0B; font-weight: 700;">Barangay *</label>
-                      <select id="lpRegBarangay" class="form-select" required style="font-size: 13px; padding: 8px 10px;">
-                        <option value="Zone I">Zone I (Poblacion)</option>
-                        <option value="Zone II" selected>Zone II</option>
-                        <option value="Zone III">Zone III</option>
-                        <option value="Zone IV">Zone IV</option>
-                        <option value="Morales">Morales</option>
-                        <option value="General Paulino Santos">GPS</option>
-                        <option value="San Isidro">San Isidro</option>
-                        <option value="Santa Cruz">Santa Cruz</option>
-                        <option value="Carpenter Hill">Carpenter Hill</option>
+                      <select id="lpRegBarangay" class="form-select" data-barangay-select required style="font-size: 13px; padding: 8px 10px;">
+                        <option value="">Select barangay</option>
                       </select>
                     </div>
+                  </div>
+
+                  <div class="form-group" data-outside-address hidden>
+                    <label class="form-label" for="lpRegOutsideAddress" style="font-size: 12px; color: #0B0B0B; font-weight: 700;">City / Municipality, Province *</label>
+                    <input type="text" id="lpRegOutsideAddress" class="form-input" placeholder="e.g. General Santos City, South Cotabato" style="font-size: 13px; padding: 8px 10px;">
+                    <small class="form-hint">For citizens outside Koronadal City. Your exact home address is never shown publicly.</small>
                   </div>
 
                   <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px;">
@@ -796,7 +794,16 @@
 
       <!-- VIEW 1: HOME VIEW (ACTIVE WHEN LOGGED IN) -->
       <section id="homeView">
-      
+
+      <div id="unverifiedBanner" class="unverified-banner" hidden role="status">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        <div>
+          <strong>Your ID is not verified yet.</strong>
+          You can browse every report, but posting, claiming, and messaging stay locked until an admin approves your ID.
+        </div>
+        <button type="button" class="btn btn-primary" onclick="window.openIdVerificationModal()">Verify now</button>
+      </div>
+
       <!-- Categories Pills Strip -->
       <div class="categories-bar" role="region" aria-label="Category Selection">
         <button class="category-chip active" data-category="ALL">
@@ -862,6 +869,20 @@
         <div class="feed-col">
           <div class="section-header">
             <h2 class="section-title">Recent Posts</h2>
+            <span class="section-subtitle">Photo optional &middot; descriptions are enough</span>
+          </div>
+
+          <div class="feed-quick-filters" role="group" aria-label="Organize the feed">
+            <button type="button" class="feed-filter-btn active" data-feed-filter="ALL">All</button>
+            <button type="button" class="feed-filter-btn" data-feed-filter="LOST_ITEMS">Lost items</button>
+            <button type="button" class="feed-filter-btn" data-feed-filter="FOUND_ITEMS">Found items</button>
+            <button type="button" class="feed-filter-btn" data-feed-filter="LOST_PETS">Lost pets</button>
+            <button type="button" class="feed-filter-btn" data-feed-filter="FOUND_PETS">Found pets</button>
+          </div>
+
+          <div id="activeAreaNotice" class="active-area-notice" hidden>
+            <span>Showing reports from <strong id="activeAreaName">all barangays</strong></span>
+            <button type="button" onclick="window.setAreaFilter && window.setAreaFilter('ALL')">Show all barangays</button>
           </div>
 
           <div class="posts-grid" id="postsGrid">
@@ -877,12 +898,14 @@
             <div class="card-title-row">
               <h3 class="card-title" style="display: flex; align-items: center; gap: 8px;">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary-dark);"><path d="M12 2a8 8 0 0 0-8 8c0 5.25 8 12 8 12s8-6.75 8-12a8 8 0 0 0-8-8z"/><circle cx="12" cy="10" r="3"/></svg>
-                Search by Location
+                Find Reports by Area
               </h3>
-              <select class="select-sm" id="mapCitySelector">
-                <option value="Koronadal City">Koronadal City</option>
+              <select class="select-sm" id="mapCitySelector" aria-label="Filter reports by barangay">
+                <option value="ALL">All barangays</option>
               </select>
             </div>
+
+            <p class="map-purpose-note">Pick a barangay to see only the lost-and-found reports from that area. The map is a guide to the city, not live tracking of an item or a person.</p>
             
             <div class="map-widget-container" style="position: relative; height: 260px; border-radius: var(--radius-md); overflow: hidden; border: 1px solid var(--border); background: #FBFAF7;">
               <iframe 
@@ -903,7 +926,7 @@
             </div>
             <p style="font-size: 11px; color: var(--text-muted); margin-top: 8px; display: flex; align-items: flex-start; gap: 6px;">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #5A5245; flex-shrink: 0; margin-top: 2px;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-              <span><em>Privacy Shield Active:</em> Live interactive city map of Koronadal City. Exact residential GPS coordinates remain hidden to protect citizen privacy.</span>
+              <span><em>What this map is for:</em> it helps you browse reports near a chosen barangay. It is not a live tracker and does not reveal where you are. Exact home addresses and GPS coordinates stay hidden to protect citizen privacy.</span>
             </p>
           </div>
 
@@ -918,6 +941,9 @@
             <div class="activity-list" id="recentActivityList">
               <!-- Dynamically populated -->
             </div>
+            <button type="button" class="btn btn-outline" style="width: 100%; margin-top: 12px; font-size: 12px; padding: 8px 12px;" onclick="window.openFeedbackModal()">
+              Send Feedback to Admin
+            </button>
           </div>
 
           <!-- Marbs Points Quick Teaser Card -->
@@ -1212,7 +1238,13 @@
             <li class="dash-menu-item">
               <button onclick="openScamReportModal('GENERAL')">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                Help & Report Center
+                Help &amp; Report Center
+              </button>
+            </li>
+            <li class="dash-menu-item">
+              <button onclick="window.openFeedbackModal()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                Send Feedback to Admin
               </button>
             </li>
           </ul>
@@ -1394,7 +1426,7 @@
         <button type="button" class="admin-tab-btn active" data-admintab="posts" role="tab" aria-selected="true">Posts Moderation</button>
         <button type="button" class="admin-tab-btn" data-admintab="verifications" role="tab" aria-selected="false">ID Verifications</button>
         <button type="button" class="admin-tab-btn" data-admintab="safeplaces" role="tab" aria-selected="false">Safe Pickup Places</button>
-        <button type="button" class="admin-tab-btn" data-admintab="reports" role="tab" aria-selected="false">Scam &amp; Abuse Reports</button>
+        <button type="button" class="admin-tab-btn" data-admintab="reports" role="tab" aria-selected="false">Reports &amp; Feedback</button>
         <button type="button" class="admin-tab-btn" data-admintab="audit" role="tab" aria-selected="false">Audit Ledger Logs</button>
       </div>
 
@@ -1506,10 +1538,11 @@
         </div>
       </div>
 
-      <!-- Tab 4: Scam & Abuse Reports -->
+      <!-- Tab 4: Scam & Abuse Reports and direct citizen feedback -->
       <div id="adminTab_reports" class="admin-tab-content" style="display: none;">
         <div class="sidebar-card">
-          <h3 style="font-size: 16px; font-weight: 800; margin-bottom: 16px;">Scam & Abuse Investigations (Section 31)</h3>
+          <h3 style="font-size: 16px; font-weight: 800; margin-bottom: 16px;">Reports, Investigations &amp; Feedback</h3>
+          <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 14px;">Citizen feedback sent from the dashboard or feed lands here alongside abuse reports. Only signed-in citizens and authorized administrators can see these entries.</p>
           <div class="table-responsive">
             <table class="data-table">
               <thead>
@@ -1679,6 +1712,13 @@
               <input type="text" id="lostSerial" class="form-input" placeholder="Kept hidden: used to test claimants">
             </div>
 
+            <div class="form-group">
+              <label class="form-label" for="lostBarangay">Barangay in Koronadal *</label>
+              <select id="lostBarangay" class="form-select" data-barangay-select data-allow-outside="false" required>
+                <option value="">Select barangay</option>
+              </select>
+            </div>
+
             <div class="form-group full-width">
               <label class="form-label" for="lostLocation">Where did you last see the item in Koronadal? *</label>
               <input type="text" id="lostLocation" class="form-input" placeholder="e.g. Near KCC Mall Food Court or KNCHS Gate" required>
@@ -1692,9 +1732,10 @@
             <!-- Photo Options for Lost Post: Upload Photo(s) or Optional Camera -->
             <div class="form-group full-width">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                <label class="form-label" style="margin-bottom: 0;">Photos of Lost Item / Pet (Multiple Allowed)</label>
+                <label class="form-label" style="margin-bottom: 0;">Photos of Lost Item / Pet (Optional)</label>
                 <span id="lostPhotoCountBadge" style="font-size: 11px; font-weight: 700; color: var(--primary-dark); display: none;">0 Photos Selected</span>
               </div>
+              <p style="font-size: 11px; color: var(--text-muted); margin: 0 0 8px;">No photo? That is fine. A clear description can still bring the item home.</p>
               <div style="display: flex; gap: 10px; margin-bottom: 8px;">
                 <button type="button" class="btn btn-outline" id="lostUploadFileBtn" style="flex: 1; padding: 9px; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
@@ -1816,6 +1857,13 @@
             <div class="form-group">
               <label class="form-label" for="foundBrand">Brand / Identifying Model</label>
               <input type="text" id="foundBrand" class="form-input" placeholder="e.g. Seiko / Leather">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="foundBarangay">Barangay in Koronadal *</label>
+              <select id="foundBarangay" class="form-select" data-barangay-select data-allow-outside="false" required>
+                <option value="">Select barangay</option>
+              </select>
             </div>
 
             <div class="form-group full-width">
@@ -2470,9 +2518,26 @@
             </div>
           </div>
 
-          <label class="privacy-alert" style="display: flex; align-items: flex-start; gap: 8px; cursor: pointer;">
+          <div class="id-terms-box" id="idVerificationTermsBox">
+            <h4>Terms &amp; Data Privacy Notice for ID Verification</h4>
+            <p><strong>What we collect.</strong> Your full legal name, the ID type you select, a photo of your ID, and a live selfie. We also record the submission time and a camera-verification marker.</p>
+            <p><strong>Why we collect it.</strong> Only to confirm that you are a real person and to prevent fake accounts, fraudulent claims, and scams in the lost-and-found community.</p>
+            <p><strong>How it is stored.</strong> The images are stored in our secured Firebase database as private verification records. They are not posted publicly and are not indexed by search engines.</p>
+            <p><strong>Who can see it.</strong> Only authorized city administrators reviewing identity submissions. Public users never see your legal name, ID photo, or selfie. Your public profile shows an alias such as “Verified Citizen #A1B2C3”.</p>
+            <p><strong>Sharing.</strong> We do not sell, rent, or share your ID with advertisers or other citizens. We may disclose it only when required by Philippine law or a valid legal order.</p>
+            <p><strong>Retention and your rights.</strong> Records are kept only while your account is active and for the period needed to resolve disputes or meet legal duties. You may request access, correction, or deletion by contacting the site administrator. Deleting your verification record removes your verified badge.</p>
+            <p><strong>Protection.</strong> Access is limited to authenticated administrators, and sensitive verification records are governed by our Firestore security rules. No automated face recognition is used; a human compares the ID and selfie.</p>
+            <p><strong>Consent is voluntary.</strong> You may close this form without submitting. Without an approved ID you can still browse the feed, but posting, claiming, and private messaging stay locked.</p>
+          </div>
+
+          <label class="privacy-alert id-consent-row" style="display: flex; align-items: flex-start; gap: 8px; cursor: pointer;">
+            <input id="verificationTermsConsent" type="checkbox" required style="margin-top: 3px; flex: 0 0 auto;">
+            <span>I have read and agree to the <strong>Terms and Conditions for ID Verification</strong> above, including how my ID and selfie are collected, stored, accessed, shared, and deleted.</span>
+          </label>
+
+          <label class="privacy-alert id-consent-row" style="display: flex; align-items: flex-start; gap: 8px; cursor: pointer;">
             <input id="verificationPrivacyConsent" type="checkbox" required style="margin-top: 3px; flex: 0 0 auto;">
-            <span>I consent to collecting my ID image and selfie for this submission and manual identity review. I understand authorized administrators can view them and I can contact the site administrator about access, retention, or deletion.</span>
+            <span>I acknowledge the <a href="javascript:void(0)" onclick="event.preventDefault(); document.getElementById('privacyNoticeModal').classList.add('active')">Data Privacy Notice</a> and consent to a manual administrator review of my ID and selfie. I understand I can contact the site administrator about access, retention, or deletion.</span>
           </label>
         </div>
         <div class="modal-footer">
@@ -2487,16 +2552,16 @@
   <div class="modal-overlay" id="scamReportModal" role="dialog" aria-modal="true">
     <div class="modal-card modal-sm">
       <div class="modal-header">
-        <h3 class="modal-title" style="display: flex; align-items: center; gap: 8px;">
+        <h3 class="modal-title" id="reportModalTitle" style="display: flex; align-items: center; gap: 8px;">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--lost-color);"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
-          Scam & Abuse Report
+          Scam &amp; Abuse Report
         </h3>
         <button type="button" class="modal-close-btn" id="reportModalClose" aria-label="Close abuse report">×</button>
       </div>
       <form id="scamReportForm">
         <div class="modal-body">
           <div class="form-group">
-            <label class="form-label" for="reportReasonSelect">Reason for Report *</label>
+            <label class="form-label" for="reportReasonSelect" id="reportReasonLabel">Reason for Report *</label>
             <select id="reportReasonSelect" class="form-select" required>
               <option value="Suspicious Reward Request">Suspicious Reward Request / Demanding Money</option>
               <option value="Fake Post">Fake or Stolen Post</option>
@@ -2506,17 +2571,24 @@
               <option value="Incorrect Information">Misleading Location / Information</option>
               <option value="Other">Other Violation</option>
             </select>
+            <select id="feedbackTopicSelect" class="form-select" style="display: none;">
+              <option value="Suggestion to Improve the App">Suggestion to improve the app</option>
+              <option value="Problem or Bug">Problem or bug</option>
+              <option value="Compliment">Compliment or thanks</option>
+              <option value="Safety Concern">Safety concern</option>
+              <option value="General Feedback">Other feedback</option>
+            </select>
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="reportDetailsInput">Explanation & Details *</label>
+            <label class="form-label" for="reportDetailsInput">Explanation &amp; Details *</label>
             <textarea id="reportDetailsInput" class="form-textarea" placeholder="Describe the incident to help moderators investigate..." minlength="10" maxlength="1000" required aria-describedby="reportDetailsHelp"></textarea>
             <small id="reportDetailsHelp">10–1,000 characters. Your report is visible only to you and authorized moderators.</small>
           </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline" onclick="$('#scamReportModal').classList.remove('active')">Cancel</button>
-          <button type="submit" class="btn btn-primary" style="background: var(--lost-color); color: #fff;">File Official Report</button>
+          <button type="submit" id="reportSubmitBtn" class="btn btn-primary" style="background: var(--lost-color); color: #fff;">File Official Report</button>
         </div>
       </form>
     </div>
@@ -2605,17 +2677,14 @@
             </div>
             <div class="form-group">
               <label class="form-label" for="regBarangay">Barangay (Koronadal) *</label>
-              <select id="regBarangay" class="form-select" required>
-                <option value="Zone I">Zone I (Poblacion)</option>
-                <option value="Zone II" selected>Zone II</option>
-                <option value="Zone III">Zone III</option>
-                <option value="Zone IV">Zone IV</option>
-                <option value="Morales">Morales</option>
-                <option value="General Paulino Santos">General Paulino Santos</option>
-                <option value="San Isidro">San Isidro</option>
-                <option value="Santa Cruz">Santa Cruz</option>
-                <option value="Carpenter Hill">Carpenter Hill</option>
+              <select id="regBarangay" class="form-select" data-barangay-select required>
+                <option value="">Select barangay</option>
               </select>
+              <small class="form-hint">All 27 barangays are listed. Choose “Outside Koronadal City” if you live elsewhere.</small>
+            </div>
+            <div class="form-group" data-outside-address hidden>
+              <label class="form-label" for="regOutsideAddress">City / Municipality, Province *</label>
+              <input type="text" id="regOutsideAddress" class="form-input" placeholder="e.g. Tacurong City, Sultan Kudarat">
             </div>
             <div class="form-group">
               <label class="form-label" for="regPassword">Password *</label>
@@ -2732,18 +2801,14 @@
             <input type="tel" id="editPhone" class="form-input" placeholder="09XX-XXX-XXXX">
           </div>
           <div class="form-group">
-            <label class="form-label" for="editBarangay">Barangay (Koronadal)</label>
-            <select id="editBarangay" class="form-select">
-              <option value="Zone I">Zone I (Poblacion)</option>
-              <option value="Zone II">Zone II</option>
-              <option value="Zone III">Zone III</option>
-              <option value="Zone IV">Zone IV</option>
-              <option value="Morales">Morales</option>
-              <option value="General Paulino Santos">General Paulino Santos</option>
-              <option value="San Isidro">San Isidro</option>
-              <option value="Santa Cruz">Santa Cruz</option>
-              <option value="Carpenter Hill">Carpenter Hill</option>
+            <label class="form-label" for="editBarangay">Barangay</label>
+            <select id="editBarangay" class="form-select" data-barangay-select>
+              <option value="">Select barangay</option>
             </select>
+          </div>
+          <div class="form-group" data-outside-address hidden>
+            <label class="form-label" for="editOutsideAddress">City / Municipality, Province</label>
+            <input type="text" id="editOutsideAddress" class="form-input" placeholder="e.g. General Santos City, South Cotabato">
           </div>
         </div>
 
@@ -2894,11 +2959,11 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
-  <script src="scripts/firebaseClient.js?v=25"></script>
+  <script src="scripts/firebaseClient.js?v=26"></script>
 
   <!-- Application Scripts -->
-  <script src="scripts/data.js?v=37"></script>
+  <script src="scripts/data.js?v=38"></script>
   <script src="scripts/camera.js?v=18"></script>
-  <script src="scripts/app.js?v=64"></script>
+  <script src="scripts/app.js?v=65"></script>
 </body>
 </html>

@@ -28,6 +28,136 @@
 
   let routeTimer = null;
 
+  /* ==========================================================================
+     KORONADAL BARANGAYS
+
+     The 27 official barangays of Koronadal City, in the order published by the
+     city and the Philippine Statistics Authority. `value` is the canonical
+     name stored on a profile; `label` is what a citizen reads in the select.
+     A few carry the colloquial name or poblacion zone in brackets so the
+     common local name still matches what people expect to see.
+     ========================================================================== */
+  const KORONADAL_BARANGAYS = [
+    { value: 'Assumption', label: 'Assumption (Bulol)' },
+    { value: 'Avanceña', label: 'Avanceña (Barrio III)' },
+    { value: 'Cacub', label: 'Cacub' },
+    { value: 'Caloocan', label: 'Caloocan' },
+    { value: 'Carpenter Hill', label: 'Carpenter Hill' },
+    { value: 'Concepcion', label: 'Concepcion (Barrio VI)' },
+    { value: 'Esperanza', label: 'Esperanza' },
+    { value: 'General Paulino Santos', label: 'General Paulino Santos (Barrio I / GPS)' },
+    { value: 'Mabini', label: 'Mabini' },
+    { value: 'Magsaysay', label: 'Magsaysay' },
+    { value: 'Mambucal', label: 'Mambucal' },
+    { value: 'Morales', label: 'Morales' },
+    { value: 'Namnama', label: 'Namnama' },
+    { value: 'New Pangasinan', label: 'New Pangasinan (Barrio IV)' },
+    { value: 'Paraiso', label: 'Paraiso' },
+    { value: 'Rotonda', label: 'Rotonda' },
+    { value: 'San Isidro', label: 'San Isidro' },
+    { value: 'San Roque', label: 'San Roque' },
+    { value: 'San Jose', label: 'San Jose (Barrio V)' },
+    { value: 'Santa Cruz', label: 'Santa Cruz' },
+    { value: 'Santo Niño', label: 'Santo Niño (Barrio II)' },
+    { value: 'Saravia', label: 'Saravia (Barrio VIII)' },
+    { value: 'Topland', label: 'Topland (Barrio VII / Zulueta)' },
+    { value: 'Zone I', label: 'Zone I (Poblacion)' },
+    { value: 'Zone II', label: 'Zone II (Poblacion)' },
+    { value: 'Zone III', label: 'Zone III (Poblacion)' },
+    { value: 'Zone IV', label: 'Zone IV (Poblacion)' }
+  ];
+  const OUTSIDE_BARANGAY = 'Outside Koronadal City';
+  window.KORONADAL_BARANGAYS = KORONADAL_BARANGAYS;
+  window.OUTSIDE_BARANGAY = OUTSIDE_BARANGAY;
+
+  /**
+   * Accept the shorthand people already have on their profile ("GPS", "Brgy.
+   * Zone II", "Barrio I") and return the canonical barangay name. Anything
+   * unrecognised is returned untouched so older free-text addresses survive.
+   */
+  function canonicalBarangay(rawValue) {
+    const raw = String(rawValue || '').trim();
+    if (!raw) return '';
+    const normalized = raw.toLowerCase().replace(/^brgy\.?\s+/, '').replace(/\s+/g, ' ');
+    if (normalized === OUTSIDE_BARANGAY.toLowerCase()) return OUTSIDE_BARANGAY;
+
+    const aliases = {
+      'gps': 'General Paulino Santos',
+      'general paulino santos (barrio i)': 'General Paulino Santos',
+      'general paulino santos (barrio i / gps)': 'General Paulino Santos',
+      'barrio i': 'General Paulino Santos',
+      'barrio iii': 'Avanceña',
+      'barrio vi': 'Concepcion',
+      'barrio iv': 'New Pangasinan',
+      'barrio v': 'San Jose',
+      'barrio ii': 'Santo Niño',
+      'barrio viii': 'Saravia',
+      'barrio vii': 'Topland',
+      'zulueta': 'Topland',
+      'bulol': 'Assumption'
+    };
+    if (aliases[normalized]) return aliases[normalized];
+
+    const match = KORONADAL_BARANGAYS.find(item => {
+      const value = item.value.toLowerCase();
+      const label = item.label.toLowerCase();
+      return value === normalized
+        || label === normalized
+        || label.startsWith(normalized + ' (')
+        || value === normalized.replace(/\s*\(poblacion\)$/, '');
+    });
+    return match ? match.value : raw;
+  }
+
+  /**
+   * Rebuild every barangay select from the single canonical list. The selects
+   * keep their current value where it is still valid, and "Outside Koronadal
+   * City" is offered when the form supports a typed address.
+   */
+  function populateBarangaySelects(root) {
+    const scope = root || document;
+    scope.querySelectorAll('select[data-barangay-select], #regBarangay, #lpRegBarangay, #editBarangay, #lostBarangay, #foundBarangay').forEach(sel => {
+      const allowOutside = sel.dataset.allowOutside !== 'false';
+      const previous = canonicalBarangay(sel.value) || canonicalBarangay(sel.dataset.defaultBarangay || '');
+      const options = KORONADAL_BARANGAYS
+        .map(item => `<option value="${escapeHtml(item.value)}">${escapeHtml(item.label)}</option>`)
+        .join('');
+      sel.innerHTML = [
+        '<option value="">Select barangay</option>',
+        options,
+        allowOutside ? `<option value="${OUTSIDE_BARANGAY}">${OUTSIDE_BARANGAY} (type your area)</option>` : ''
+      ].join('');
+      if (previous && Array.from(sel.options).some(option => option.value === previous)) {
+        sel.value = previous;
+      }
+      if (typeof sel._csSync === 'function') sel._csSync();
+      syncOutsideAddressField(sel);
+    });
+  }
+
+  /** Show the free-text area field only when "Outside Koronadal City" is picked. */
+  function syncOutsideAddressField(select) {
+    if (!select) return;
+    const form = select.closest('form') || select.closest('.modal-card') || document;
+    const target = form.querySelector('[data-outside-address]');
+    if (!target) return;
+    const isOutside = select.value === OUTSIDE_BARANGAY;
+    target.hidden = !isOutside;
+    const input = target.querySelector('input, textarea');
+    if (input) {
+      input.required = isOutside;
+      if (!isOutside) input.value = '';
+    }
+  }
+
+  function wireBarangaySelects() {
+    document.querySelectorAll('select[data-barangay-select], #regBarangay, #lpRegBarangay, #editBarangay, #lostBarangay, #foundBarangay').forEach(sel => {
+      if (sel.dataset.barangayWired === '1') return;
+      sel.dataset.barangayWired = '1';
+      sel.addEventListener('change', () => syncOutsideAddressField(sel));
+    });
+  }
+
   /** Show the top progress line while work is in flight. */
   function beginTransition(minMs) {
     const body = document.body;
@@ -179,7 +309,10 @@
         if (!field || !form.contains(field) || field.type === 'file') return;
         if (field.type === 'checkbox') field.checked = value === true;
         else field.value = String(value ?? '');
+        if (typeof field._csSync === 'function') field._csSync();
+        if (field.dataset && field.dataset.barangaySelect !== undefined) syncOutsideAddressField(field);
       });
+      form.querySelectorAll('select[data-barangay-select]').forEach(syncOutsideAddressField);
       if (Object.keys(draft).length && status) status.textContent = 'Your saved text draft was restored. Add photos and private proof details again if needed.';
     } catch (error) {
       if (status) status.textContent = 'Draft could not be restored. You can still complete this report.';
@@ -301,6 +434,8 @@
 
   // Initialize Application
   function initApp() {
+    populateBarangaySelects();
+    wireBarangaySelects();
     setupEvaluatorBar();
     setupNavigation();
     setupPublicHistory();
@@ -476,14 +611,10 @@
 
         const view = btn.dataset.view;
         const currentUser = marbsDB.getCurrentUser();
-        const isAdmin = currentUser && currentUser.role === 'ADMIN';
 
-        // For admin, their "Home" is the Admin Portal
-        if (isAdmin && view === 'home') {
-          navigateToView('admin');
-          return;
-        }
-
+        // Admins are citizens too: their Home link opens the public feed, and
+        // the separate Admin Portal link takes them back to moderation. Never
+        // hijack Home just because the account has an admin role.
         if (view) navigateToView(view);
       });
     });
@@ -629,9 +760,6 @@
     if (target === 'landing' && currentUser && !options.allowLanding) {
       // A signed-in citizen never stays on the public landing page.
       target = isAdmin ? 'admin' : 'home';
-    }
-    if (target === 'home' && isAdmin && !options.allowLanding) {
-      target = 'admin';
     }
     if (AUTH_GATED_VIEWS.includes(target) && !currentUser) {
       target = 'landing';
@@ -838,13 +966,16 @@
   function resolveDefaultView() {
     const currentUser = marbsDB.getCurrentUser();
     if (!currentUser) return 'landing';
-    if (currentUser.role === 'ADMIN') return 'admin';
+    // Respect the last route the person chose, even for an administrator. An
+    // admin who opens Home should stay on Home after a refresh; the Admin
+    // Portal remains one click away in the navigation.
     try {
       const savedView = localStorage.getItem('marbslf_active_view');
       if (savedView && savedView !== 'landing' && VALID_VIEWS.includes(savedView)) {
         return savedView;
       }
     } catch (e) {}
+    if (currentUser.role === 'ADMIN') return 'admin';
     return 'home';
   }
 
@@ -862,8 +993,27 @@
       });
     });
 
-
-
+    // Quick Lost / Found switch above the feed. It shares currentFilter with
+    // the hero report-type pill so the two controls stay consistent.
+    $$('.feed-filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const nextFilter = btn.dataset.feedFilter || 'ALL';
+        currentFilter = nextFilter;
+        // "Lost pets" / "Found pets" imply the Pets category. Switching back
+        // to an item tab clears a stale Pets chip so the feed is not empty.
+        if (nextFilter === 'LOST_PETS' || nextFilter === 'FOUND_PETS') {
+          currentCategory = 'Pets';
+        } else if (currentCategory === 'Pets') {
+          currentCategory = 'ALL';
+        }
+        const heroCategory = $('#heroCategorySelect');
+        if (heroCategory) heroCategory.value = currentCategory;
+        $$('.category-chip').forEach(c => {
+          c.classList.toggle('active', c.dataset.category === currentCategory);
+        });
+        renderFeed();
+      });
+    });
   }
 
   /** Highlight the chip that matches the active filter (used after hero pill changes). */
@@ -939,6 +1089,11 @@
     const grid = $('#postsGrid');
     if (!grid) return;
 
+    // Keep the quick Lost/Found switch in step with the hero filter.
+    $$('.feed-filter-btn').forEach(btn => {
+      btn.classList.toggle('active', (btn.dataset.feedFilter || 'ALL') === currentFilter);
+    });
+
     // Loading feature: show skeleton placeholders while data is preparing
     if (isPostsLoading) {
       renderSkeletonFeed();
@@ -964,9 +1119,14 @@
       posts = posts.filter(p => p.category.toLowerCase() === currentCategory.toLowerCase());
     }
 
-    // Filter by area
+    // Filter by area. New reports store `barangay`; older reports only have a
+    // free-text location, so match against both and never assume a string.
     if (currentArea !== 'ALL') {
-      posts = posts.filter(p => p.general_location.toLowerCase().includes(currentArea.toLowerCase()));
+      const areaNeedle = String(currentArea).toLowerCase();
+      posts = posts.filter(p => {
+        const haystack = `${p.barangay || ''} ${p.general_location || ''}`.toLowerCase();
+        return haystack.includes(areaNeedle);
+      });
     }
 
     // Filter by search query
@@ -1047,7 +1207,7 @@
             <div class="ig-post-avatar">${author && author.avatar_url ? `<img src="${escapeHtml(author.avatar_url)}" alt="">` : escapeHtml(initials)}</div>
             <div class="ig-post-headtext">
               <div class="ig-post-author">${escapeHtml(authorAlias)}</div>
-              <div class="ig-post-meta">${escapeHtml(post.general_location)} &middot; ${escapeHtml(timeAgo)}</div>
+              <div class="ig-post-meta">${escapeHtml(post.barangay ? `${post.barangay} · ${post.general_location}` : post.general_location)} &middot; ${escapeHtml(timeAgo)}</div>
             </div>
             <span class="ig-post-badge ${isLost ? 'is-lost' : 'is-found'}">${statusText}</span>
             ${canManage ? `
@@ -1077,7 +1237,11 @@
               <div class="ig-post-dots">${photos.map((_, i) => `<button type="button" class="ig-dot${i === 0 ? ' is-active' : ''}" data-post="${post.post_id}" data-idx="${i}" onclick="window.marbsApp.feedCarouselTo('${post.post_id}', ${i})" aria-label="Photo ${i + 1}"></button>`).join('')}</div>
               <span class="ig-post-count" data-count="${post.post_id}">1 / ${photos.length}</span>
             ` : ''}
-          </div>` : ''}
+          </div>` : `
+          <div class="ig-post-nophoto" onclick="window.marbsApp.openPostDetailModal('${post.post_id}')">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            <span>No photo attached &mdash; the description is the only clue. Tap to read it.</span>
+          </div>`}
 
           <div class="ig-post-actions">
             <button type="button" class="ig-like-btn${isLiked ? ' is-liked' : ''}" data-like="${post.post_id}"
@@ -1241,21 +1405,41 @@
     const resetBtn = $('#recenterMapBtn');
     const citySelector = $('#mapCitySelector');
 
-    // Geo coordinates for specific key zones in Koronadal City
+    // Approximate focal points for the barangays people search most often.
+    // Everything else falls back to a city-wide view, which is intentional:
+    // the map orients a citizen, it does not track a person or an item.
     const koronadalZones = {
       'ALL': { lat: 6.5020, lon: 124.8480, delta: 0.038 },
       'City Proper': { lat: 6.5025, lon: 124.8475, delta: 0.015 },
-      'Public Market': { lat: 6.4988, lon: 124.8440, delta: 0.012 },
-      'Robinsons': { lat: 6.4912, lon: 124.8398, delta: 0.012 },
-      'KCC': { lat: 6.5090, lon: 124.8510, delta: 0.012 },
-      'KNCHS': { lat: 6.5050, lon: 124.8490, delta: 0.012 },
-      'Notre Dame': { lat: 6.4970, lon: 124.8470, delta: 0.012 },
-      'Zone': { lat: 6.5010, lon: 124.8530, delta: 0.020 }
+      'Zone I': { lat: 6.5030, lon: 124.8465, delta: 0.012 },
+      'Zone II': { lat: 6.5015, lon: 124.8490, delta: 0.012 },
+      'Zone III': { lat: 6.4990, lon: 124.8470, delta: 0.012 },
+      'Zone IV': { lat: 6.4960, lon: 124.8450, delta: 0.012 },
+      'General Paulino Santos': { lat: 6.5040, lon: 124.8510, delta: 0.014 },
+      'New Pangasinan': { lat: 6.5055, lon: 124.8420, delta: 0.014 },
+      'Mabini': { lat: 6.5080, lon: 124.8450, delta: 0.014 },
+      'Magsaysay': { lat: 6.5120, lon: 124.8480, delta: 0.014 },
+      'Carpenter Hill': { lat: 6.5090, lon: 124.8620, delta: 0.016 },
+      'Morales': { lat: 6.4930, lon: 124.8530, delta: 0.014 },
+      'San Isidro': { lat: 6.5000, lon: 124.8700, delta: 0.016 },
+      'Santa Cruz': { lat: 6.4880, lon: 124.8580, delta: 0.016 },
+      'Caloocan': { lat: 6.5080, lon: 124.8280, delta: 0.016 }
     };
+
+    if (citySelector && citySelector.options.length <= 1) {
+      citySelector.innerHTML = [
+        '<option value="ALL">All barangays</option>',
+        KORONADAL_BARANGAYS
+          .map(item => `<option value="${escapeHtml(item.value)}">${escapeHtml(item.label)}</option>`)
+          .join('')
+      ].join('');
+    }
 
     function updateMapLocation(areaKey) {
       if (!mapIframe) return;
-      const zone = koronadalZones[areaKey] || koronadalZones['ALL'];
+      const key = String(areaKey || 'ALL');
+      const matchKey = Object.keys(koronadalZones).find(k => k.toLowerCase() === key.toLowerCase());
+      const zone = koronadalZones[key] || (matchKey ? koronadalZones[matchKey] : null) || koronadalZones['ALL'];
       const minLon = (zone.lon - zone.delta).toFixed(4);
       const minLat = (zone.lat - zone.delta * 0.7).toFixed(4);
       const maxLon = (zone.lon + zone.delta).toFixed(4);
@@ -1266,23 +1450,40 @@
       mapIframe.src = `https://www.openstreetmap.org/export/embed.html?bbox=${minLon}%2C${minLat}%2C${maxLon}%2C${maxLat}&layer=mapnik&marker=${markerLat}%2C${markerLon}`;
     }
 
+    function applyAreaFilter(areaKey) {
+      const value = areaKey || 'ALL';
+      currentArea = value;
+      const label = value === 'ALL'
+        ? 'all barangays'
+        : (KORONADAL_BARANGAYS.find(item => item.value === value)?.label || value);
+      if (citySelector) {
+        if (citySelector.value !== value) citySelector.value = value;
+        if (typeof citySelector._csSync === 'function') citySelector._csSync();
+      }
+      updateMapLocation(value);
+      renderFeed();
+      const notice = $('#activeAreaNotice');
+      const noticeName = $('#activeAreaName');
+      if (notice) notice.hidden = value === 'ALL';
+      if (noticeName) noticeName.textContent = label;
+      showToast(value === 'ALL'
+        ? 'Showing reports from all barangays'
+        : `Showing reports filed in ${label}`);
+    }
+
     if (resetBtn) {
       resetBtn.addEventListener('click', () => {
-        updateMapLocation('ALL');
-        currentArea = 'ALL';
-        renderFeed();
-        showToast('Map reset to Koronadal City');
+        applyAreaFilter('ALL');
       });
     }
 
     if (citySelector) {
-      citySelector.addEventListener('change', () => {
-        updateMapLocation('ALL');
-      });
+      citySelector.addEventListener('change', () => applyAreaFilter(citySelector.value));
     }
 
-    // Expose map focal point update helper for areas tags
+    // Expose map focal point update helper for area tags
     window.setMapLocation = updateMapLocation;
+    window.setAreaFilter = applyAreaFilter;
   }
 
   // 8. Public Item Detail Modal & Privacy Enforcement (Section 11, 33)
@@ -1774,18 +1975,40 @@
       return false;
     }
 
-    if (user.role === 'ADMIN') return true;
+    const isTrustedAdmin = user.role === 'ADMIN' &&
+      (window.firebaseAdminClaim === true || user.user_id === 'USR-ADMIN');
+    if (isTrustedAdmin) return true;
 
-    // Self-healing check: check if already verified directly or in id_verifications
+    if (user.account_status && user.account_status !== 'ACTIVE') {
+      showNotificationModal({
+        title: 'Account not active',
+        message: 'This account is not active, so posting and claiming are disabled. Contact the site administrator if you believe this is a mistake.',
+        btnText: 'Understood'
+      });
+      return false;
+    }
+
+    // Firestore requires a confirmed email. A signed-in account from a legacy
+    // session may still be unconfirmed, so re-check the live auth user.
+    const authUser = window.firebaseAuth && window.firebaseAuth.currentUser;
+    if (authUser && authUser.uid === user.user_id &&
+        authUser.providerData.some(provider => provider.providerId === 'password') &&
+        !authUser.emailVerified && !window.firebaseAdminClaim) {
+      showNotificationModal({
+        title: 'Confirm your email first',
+        message: 'Open the confirmation link we emailed you, then sign in again. You can browse the feed while you wait, but posting and claiming stay locked until your email and ID are verified.',
+        btnText: 'Understood'
+      });
+      return false;
+    }
+
+    // Self-healing check: an approved ID record for this exact account.
     if (user.verification_status === 'VERIFIED') return true;
 
     if (window.marbsDB && Array.isArray(window.marbsDB.data.id_verifications)) {
-      const userFullName = `${user.first_name || ''} ${user.last_name || ''}`.trim().toLowerCase();
       const approvedVer = window.marbsDB.data.id_verifications.find(v => {
         if (v.status !== 'VERIFIED') return false;
-        const isUserMatch = v.user_id && (v.user_id === user.user_id || v.user_id === user.email);
-        const isNameMatch = v.full_legal_name && v.full_legal_name.trim().toLowerCase() === userFullName;
-        return isUserMatch || isNameMatch;
+        return Boolean(v.user_id) && (v.user_id === user.user_id || v.user_id === user.email);
       });
 
       if (approvedVer) {
@@ -1797,10 +2020,10 @@
     }
 
     // If still not verified, show friendly guidance modal
-    showToast('Verify first before you can post or claim');
+    showToast('Verify your ID first before you can post or claim');
     showNotificationModal({
       title: 'Identity Verification Required',
-      message: `Verify first before you can ${actionDesc}. Under Section 4 security rules, users must complete identity verification (PhilSys, School ID, Driver's License, or Passport) to prevent fraud and protect citizens.`,
+      message: `Verify first before you can ${actionDesc}. To prevent fraud and protect citizens, posting and claiming require a reviewed PhilSys, School ID, Driver's License, or Passport. You can browse the feed while your review is pending.`,
       btnText: 'Verify Identity Now',
       onAction: () => {
         openIdVerificationModal();
@@ -1848,9 +2071,23 @@
       if (type === 'LOST') {
         restoreReportDraft('lost');
         $('#reportLostModal').classList.add('active');
+        const brgy = $('#lostBarangay');
+        if (brgy && !brgy.value) {
+          brgy.value = canonicalBarangay(user.barangay || '');
+          if (typeof brgy._csSync === 'function') brgy._csSync();
+        }
+        const date = $('#lostDate');
+        if (date && !date.value) date.value = new Date().toISOString().split('T')[0];
       } else {
         restoreReportDraft('found');
         $('#reportFoundModal').classList.add('active');
+        const brgy = $('#foundBarangay');
+        if (brgy && !brgy.value) {
+          brgy.value = canonicalBarangay(user.barangay || '');
+          if (typeof brgy._csSync === 'function') brgy._csSync();
+        }
+        const date = $('#foundDate');
+        if (date && !date.value) date.value = new Date().toISOString().split('T')[0];
       }
     },
 
@@ -1932,6 +2169,10 @@
         return;
       }
 
+      if (!checkUserVerification(user, post.post_type === 'LOST' ? 'report finding this item' : 'claim this found item')) {
+        return;
+      }
+
       openOwnershipClaimModal(post);
     },
 
@@ -2009,6 +2250,15 @@
       const model = $('#lostModel').value.trim();
       const serial = $('#lostSerial').value.trim();
       const location = $('#lostLocation').value.trim();
+      const barangay = $('#lostBarangay').value || canonicalBarangay(user.barangay || '');
+      if (!barangay) {
+        showToast('Choose the barangay where the item was lost.');
+        return;
+      }
+      if (!location) {
+        showToast('Add the place where you last saw the item.');
+        return;
+      }
       const hasReward = $('#lostRewardToggle').checked;
       const rewardAmount = parseFloat($('#lostRewardAmount').value) || 0;
       const hideReward = $('#lostRewardPrivacy').checked;
@@ -2030,6 +2280,7 @@
         brand: brand,
         model: model,
         serial_number_private: serial,
+        barangay: barangay,
         general_location: location,
         private_coordinates: { lat: 6.5028, lng: 124.8468, address_notes: location },
         status: 'PENDING_REVIEW', // Moderation workflow: SUBMITTED -> PENDING REVIEW -> APPROVED
@@ -2134,6 +2385,15 @@
       const color = $('#foundColor').value.trim();
       const brand = $('#foundBrand').value.trim();
       const location = $('#foundLocation').value.trim();
+      const barangay = $('#foundBarangay').value || canonicalBarangay(user.barangay || '');
+      if (!barangay) {
+        showToast('Choose the barangay where the item was found.');
+        return;
+      }
+      if (!location) {
+        showToast('Add the place where you found the item.');
+        return;
+      }
 
       const savedPendingPost = (marbsDB.data.posts || []).find(existing => existing._syncPending &&
         existing.user_id === user.user_id && existing.post_type === 'FOUND' && existing.item_name === itemName);
@@ -2153,6 +2413,7 @@
         brand: brand,
         model: brand,
         serial_number_private: '',
+        barangay: barangay,
         general_location: location,
         private_coordinates: { lat: 6.5028, lng: 124.8468, address_notes: location },
         status: 'PENDING_REVIEW', // Moderation workflow: SUBMITTED -> PENDING REVIEW -> APPROVED
@@ -3291,6 +3552,9 @@
       openLoginModal();
       return;
     }
+    if (!checkUserVerification(user, 'send a message')) {
+      return;
+    }
 
     // Anti-scam filter per Section 28
     const scamPhrases = [
@@ -3417,6 +3681,9 @@
         const user = marbsDB.getCurrentUser();
         if (!user || !activeChatPost || !activeChatCounterpartyId) {
           showToast('Open a conversation from a submitted claim before sending a message.');
+          return;
+        }
+        if (!checkUserVerification(user, 'send a message')) {
           return;
         }
         const msg = {
@@ -3566,18 +3833,21 @@
         e.preventDefault();
         const user = marbsDB.getCurrentUser();
         const authUser = window.firebaseAuth?.currentUser;
-        const reason = $('#reportReasonSelect').value;
+        const targetType = activeReportTarget.type || 'GENERAL';
+        const isFeedback = targetType === 'FEEDBACK';
+        const reason = isFeedback
+          ? ($('#feedbackTopicSelect')?.value || 'General Feedback')
+          : $('#reportReasonSelect').value;
         const details = $('#reportDetailsInput').value.trim();
         if (!user || !authUser || authUser.uid !== user.user_id || !window.firestoreDb) {
           showToast('Sign in to a connected account before sending a report.');
           return;
         }
         if (details.length < 10 || details.length > 1000) {
-          showToast('Please describe the incident in 10–1,000 characters.');
+          showToast('Please write 10–1,000 characters so the admin team has enough detail.');
           return;
         }
 
-        const targetType = activeReportTarget.type || 'GENERAL';
         const targetId = activeReportTarget.id || 'GENERAL';
         const recentDuplicate = (marbsDB.data.reports || []).some(existing =>
           existing.reporter_id === authUser.uid &&
@@ -3612,10 +3882,11 @@
           reported_message_id: targetType === 'MESSAGE' ? targetId : '',
           target_type: targetType,
           target_id: targetId,
+          category: isFeedback ? 'FEEDBACK' : 'ABUSE_REPORT',
           reason: reason,
           details: details,
           status: 'UNDER_REVIEW',
-          admin_action: 'Pending administrator inspection',
+          admin_action: isFeedback ? 'Pending admin review of feedback' : 'Pending administrator inspection',
           created_at: new Date().toISOString()
         };
 
@@ -3627,24 +3898,86 @@
         if (!(marbsDB.data.reports || []).some(existing => existing.report_id === report.report_id)) {
           marbsDB.data.reports.unshift(report);
         }
-        marbsDB.logAudit('SCAM_REPORT_FILED', `Report ${report.report_id} filed by ${authUser.uid} regarding reason: ${reason}`);
+        marbsDB.logAudit(isFeedback ? 'FEEDBACK_FILED' : 'SCAM_REPORT_FILED',
+          `${isFeedback ? 'Feedback' : 'Report'} ${report.report_id} filed by ${authUser.uid} regarding: ${reason}`);
         marbsDB.save();
 
         $('#scamReportModal').classList.remove('active');
         form.reset();
         activeReportTarget = { type: 'GENERAL', id: '' };
-        showToast('Report submitted privately to the moderation team.');
+        configureReportModal('GENERAL');
+        showToast(isFeedback
+          ? 'Thank you. Your feedback was sent to the admin team.'
+          : 'Report submitted privately to the moderation team.');
       });
     }
   }
 
+  /**
+   * The same modal serves two intents: an abuse report about a specific post,
+   * user, or message, and general feedback for the admin team. Feedback is
+   * stored in the same private `reports` collection, so it lands directly in
+   * the admin portal's Reports tab with no extra inbox to maintain.
+   */
+  function configureReportModal(type) {
+    const isFeedback = type === 'FEEDBACK';
+    const title = $('#reportModalTitle');
+    const reportSelect = $('#reportReasonSelect');
+    const feedbackSelect = $('#feedbackTopicSelect');
+    const reasonLabel = $('#reportReasonLabel');
+    const details = $('#reportDetailsInput');
+    const help = $('#reportDetailsHelp');
+    const submit = $('#reportSubmitBtn');
+
+    // The custom select builds a wrapper around the native element, so hiding
+    // only the native select would leave a stray trigger behind.
+    const setSelectVisible = (select, visible) => {
+      if (!select) return;
+      select.style.display = visible ? '' : 'none';
+      // A display:none control is still validated by the browser, so a hidden
+      // required select would silently block the other mode's form.
+      select.required = visible;
+      const wrapper = select.closest('.cs');
+      if (wrapper) wrapper.style.display = visible ? '' : 'none';
+    };
+
+    if (isFeedback) {
+      if (title) title.lastChild.textContent = ' Send Feedback to the Admin Team';
+      setSelectVisible(reportSelect, false);
+      setSelectVisible(feedbackSelect, true);
+      if (reasonLabel) reasonLabel.textContent = 'Feedback type *';
+      if (details) details.placeholder = 'Tell the admin team what worked, what broke, or what you would like to see improved.';
+      if (help) help.textContent = '10–1,000 characters. Feedback is private and goes straight to the administrator.';
+      if (submit) submit.textContent = 'Send Feedback';
+    } else {
+      if (title) title.lastChild.textContent = ' Scam & Abuse Report';
+      setSelectVisible(reportSelect, true);
+      setSelectVisible(feedbackSelect, false);
+      if (reasonLabel) reasonLabel.textContent = 'Reason for Report *';
+      if (details) details.placeholder = 'Describe the incident to help moderators investigate...';
+      if (help) help.textContent = '10–1,000 characters. Your report is visible only to you and authorized moderators.';
+      if (submit) submit.textContent = 'File Official Report';
+    }
+  }
+
   function openScamReportModal(type, targetId) {
-    const resolvedType = ['POST', 'USER', 'MESSAGE'].includes(type) ? type : 'GENERAL';
+    const resolvedType = ['POST', 'USER', 'MESSAGE', 'FEEDBACK'].includes(type) ? type : 'GENERAL';
     const resolvedId = targetId || (resolvedType === 'POST' ? activePostForModal?.post_id :
       resolvedType === 'USER' ? activeChatCounterpartyId : '') || '';
     activeReportTarget = { type: resolvedType, id: resolvedId };
+    configureReportModal(resolvedType);
     $('#scamReportModal').classList.add('active');
   }
+
+  window.openFeedbackModal = function () {
+    const user = marbsDB.getCurrentUser();
+    if (!user) {
+      openLoginModal();
+      showToast('Please log in to send feedback to the admin team.');
+      return;
+    }
+    openScamReportModal('FEEDBACK');
+  };
 
   // 18. Identity Verification Submission (Section 4)
   function resetIdVerificationPhotos() {
@@ -3684,9 +4017,14 @@
           return;
         }
         const selfieForReview = capturedIdSelfiePayload;
-        if (!capturedPhotoPayload?.image_data || !selfieForReview?.image_data ||
-            !$('#verificationPrivacyConsent')?.checked) {
-          showToast('Add your ID photo and take a selfie in this verification form, then agree to the identity-review notice.');
+        const termsAgreed = Boolean($('#verificationTermsConsent')?.checked);
+        const privacyAgreed = Boolean($('#verificationPrivacyConsent')?.checked);
+        if (!capturedPhotoPayload?.image_data || !selfieForReview?.image_data) {
+          showToast('Add your ID photo and take a selfie in this verification form.');
+          return;
+        }
+        if (!termsAgreed || !privacyAgreed) {
+          showToast('Read and tick both the Terms and Conditions and the Data Privacy Notice before submitting.');
           return;
         }
         if (capturedPhotoPayload.image_data.length + selfieForReview.image_data.length > 850000) {
@@ -3713,7 +4051,10 @@
           camera_verified: !!capturedPhotoPayload && !String(capturedPhotoPayload.image_hash || '').startsWith('UPLOAD-'),
           selfie_camera_verified: true,
           consented_to_visual_comparison: true,
+          consented_to_terms: true,
+          terms_version: 'ID-VERIFICATION-TERMS-2026-01',
           consented_at: new Date().toISOString(),
+          privacy_acknowledged_at: new Date().toISOString(),
           status: 'PENDING',
           submitted_at: new Date().toISOString(),
           reviewed_by: '',
@@ -3811,11 +4152,11 @@
                 first_name: (res.user.user_metadata?.first_name || loginVal.split('@')[0]),
                 middle_name: '',
                 last_name: (res.user.user_metadata?.last_name || ''),
-                public_alias: buildPublicAlias({ user_id: res.user.id }, 'VERIFIED'),
+                public_alias: buildPublicAlias({ user_id: res.user.id }, 'UNVERIFIED'),
                 email: res.user.email,
                 username: loginVal,
                 account_status: 'ACTIVE',
-                verification_status: 'VERIFIED',
+                verification_status: 'UNVERIFIED',
                 points_balance: 100,
                 role: 'USER'
               };
@@ -3867,9 +4208,18 @@
         const email = $('#regEmail').value.trim();
         const username = $('#regUsername').value.trim();
         const barangay = $('#regBarangay').value;
+        const outsideAddress = ($('#regOutsideAddress')?.value || '').trim();
         const password = $('#regPassword') ? $('#regPassword').value : 'password123';
         const confirmPassword = $('#regConfirmPassword') ? $('#regConfirmPassword').value : 'password123';
 
+        if (!barangay) {
+          showToast('Choose your barangay, or select “Outside Koronadal City” and type your area.');
+          return;
+        }
+        if (barangay === OUTSIDE_BARANGAY && !outsideAddress) {
+          showToast('Type your city or municipality and province.');
+          return;
+        }
         if (password !== confirmPassword) {
           alert('Passwords do not match. Please verify your password confirmation.');
           return;
@@ -3883,7 +4233,7 @@
         try {
           if (window.signUpWithEmailPassword) {
             const res = await window.signUpWithEmailPassword({
-              email, password, firstName, middleName, lastName, dob, phone, username, barangay
+              email, password, firstName, middleName, lastName, dob, phone, username, barangay, outsideAddress
             });
 
             if (res && res.verificationRequired) {
@@ -3905,9 +4255,11 @@
                 first_name: firstName,
                 middle_name: middleName,
                 last_name: lastName,
-                public_alias: buildPublicAlias({ user_id: res.user.id }, 'VERIFIED'),
+                public_alias: buildPublicAlias({ user_id: res.user.id }, 'UNVERIFIED'),
                 email: email,
                 username: username,
+                barangay: barangay,
+                outside_address: outsideAddress,
                 account_status: 'ACTIVE',
                 verification_status: 'UNVERIFIED',
                 points_balance: 50,
@@ -3933,8 +4285,9 @@
               password: password,
               role: 'USER',
               province: 'South Cotabato',
-              city: 'Koronadal City',
+              city: outsideAddress || 'Koronadal City',
               barangay: barangay,
+              outside_address: outsideAddress,
               account_status: 'ACTIVE',
               verification_status: 'UNVERIFIED',
               points_balance: 50,
@@ -4103,11 +4456,11 @@
                 first_name: (res.user.user_metadata?.first_name || loginVal.split('@')[0]),
                 middle_name: '',
                 last_name: (res.user.user_metadata?.last_name || ''),
-                public_alias: buildPublicAlias({ user_id: res.user.id }, 'VERIFIED'),
+                public_alias: buildPublicAlias({ user_id: res.user.id }, 'UNVERIFIED'),
                 email: res.user.email,
                 username: loginVal,
                 account_status: 'ACTIVE',
-                verification_status: 'VERIFIED',
+                verification_status: 'UNVERIFIED',
                 points_balance: 100,
                 role: 'USER'
               };
@@ -4155,9 +4508,18 @@
         const email = $('#lpRegEmail').value.trim();
         const username = $('#lpRegUsername').value.trim();
         const barangay = $('#lpRegBarangay').value;
+        const outsideAddress = ($('#lpRegOutsideAddress')?.value || '').trim();
         const password = $('#lpRegPassword').value;
         const confirmPassword = $('#lpRegConfirmPassword').value;
 
+        if (!barangay) {
+          showToast('Choose your barangay, or select “Outside Koronadal City” and type your area.');
+          return;
+        }
+        if (barangay === OUTSIDE_BARANGAY && !outsideAddress) {
+          showToast('Type your city or municipality and province.');
+          return;
+        }
         if (password !== confirmPassword) {
           alert('Passwords do not match. Please verify your password confirmation.');
           return;
@@ -4172,7 +4534,7 @@
         try {
           if (window.signUpWithEmailPassword) {
             const res = await window.signUpWithEmailPassword({
-              email, password, firstName, middleName: '', lastName, dob, phone, username, barangay
+              email, password, firstName, middleName: '', lastName, dob, phone, username, barangay, outsideAddress
             });
             if (res && res.verificationRequired) {
               lpRegForm.reset();
@@ -4191,9 +4553,11 @@
                 first_name: firstName,
                 middle_name: '',
                 last_name: lastName,
-                public_alias: buildPublicAlias({ user_id: res.user.id }, 'VERIFIED'),
+                public_alias: buildPublicAlias({ user_id: res.user.id }, 'UNVERIFIED'),
                 email: email,
                 username: username,
+                barangay: barangay,
+                outside_address: outsideAddress,
                 account_status: 'ACTIVE',
                 verification_status: 'UNVERIFIED',
                 points_balance: 50,
@@ -4218,8 +4582,9 @@
               password: password,
               role: 'USER',
               province: 'South Cotabato',
-              city: 'Koronadal City',
+              city: outsideAddress || 'Koronadal City',
               barangay: barangay,
+              outside_address: outsideAddress,
               account_status: 'ACTIVE',
               verification_status: 'UNVERIFIED',
               points_balance: 50,
@@ -4261,13 +4626,12 @@
       openLoginModal();
       return;
     }
-    // Check if there is an approved verification record in DB for this user
-    const userFullName = `${user.first_name || ''} ${user.last_name || ''}`.trim().toLowerCase();
-    const approvedVer = (marbsDB.data.id_verifications || []).find(v => {
-      const isUserMatch = v.user_id && v.user_id === user.user_id;
-      const isNameMatch = v.full_legal_name && v.full_legal_name.trim().toLowerCase() === userFullName;
-      return (isUserMatch || isNameMatch) && v.status === 'VERIFIED';
-    });
+    // Check for an approved verification record tied to this exact account.
+    // Names are never used as proof: two citizens can share a legal name.
+    const approvedVer = (marbsDB.data.id_verifications || []).find(v =>
+      v.status === 'VERIFIED' && Boolean(v.user_id) &&
+      (v.user_id === user.user_id || v.user_id === user.email)
+    );
 
     if (approvedVer && user.verification_status !== 'VERIFIED') {
       user.verification_status = 'VERIFIED';
@@ -4779,23 +5143,23 @@
   });
 
   window.adminSetVerificationStatus = async function (verId, newStatus) {
-    if (marbsDB.getCurrentUser()?.role !== 'ADMIN' || !window.firebaseAuth?.currentUser) {
+    if (!window.firebaseAdminClaim || marbsDB.getCurrentUser()?.role !== 'ADMIN' || !window.firebaseAuth?.currentUser) {
       showToast('Sign in with the administrator account to review identity submissions.');
       return;
     }
     const ver = marbsDB.data.id_verifications.find(v => v.verification_id === verId);
     if (!ver) return;
+    if (!ver.user_id) {
+      showToast('This verification record has no account reference and cannot be approved. Ask the citizen to resubmit from their account.');
+      return;
+    }
     const wasVerified = ver.status === 'VERIFIED';
 
-    // Match target user by user_id OR full legal name / alias
-    let targetUser = marbsDB.data.users.find(u => u.user_id === ver.user_id);
-    if (!targetUser && ver.full_legal_name) {
-      const cleanVerName = ver.full_legal_name.trim().toLowerCase();
-      targetUser = marbsDB.data.users.find(u => {
-        const uFullName = `${u.first_name || ''} ${u.last_name || ''}`.trim().toLowerCase();
-        return uFullName === cleanVerName || (u.public_alias && u.public_alias.toLowerCase() === cleanVerName);
-      });
-    }
+    // The verification record must resolve to one exact account. A name is not
+    // an identifier: two citizens can share a legal name.
+    const targetUser = marbsDB.data.users.find(u =>
+      u.user_id === ver.user_id || u.email === ver.user_id
+    );
 
     const updatedVerification = {
       ...ver,
@@ -4832,14 +5196,11 @@
 
     // Also check current active user
     const curUser = marbsDB.getCurrentUser();
-    if (curUser) {
-      if (curUser.user_id === ver.user_id || 
-          (ver.full_legal_name && `${curUser.first_name || ''} ${curUser.last_name || ''}`.trim().toLowerCase() === ver.full_legal_name.trim().toLowerCase())) {
-        curUser.verification_status = newStatus;
-        curUser.public_alias = buildPublicAlias(curUser, newStatus);
-        if (newStatus === 'VERIFIED' && !targetUser) {
-          curUser.points_balance = (curUser.points_balance || 0) + 50;
-        }
+    if (curUser && curUser.user_id === ver.user_id) {
+      curUser.verification_status = newStatus;
+      curUser.public_alias = buildPublicAlias(curUser, newStatus);
+      if (newStatus === 'VERIFIED' && !targetUser) {
+        curUser.points_balance = (curUser.points_balance || 0) + 50;
       }
     }
 
@@ -4878,7 +5239,7 @@
     }
 
     if (!marbsDB.data.reports.length) {
-      tbody.innerHTML = '<tr><td colspan="5" style="padding:24px;text-align:center;color:var(--text-muted)">No abuse reports have been submitted.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="5" style="padding:24px;text-align:center;color:var(--text-muted)">No abuse reports or citizen feedback have been submitted.</td></tr>';
       return;
     }
 
@@ -5081,6 +5442,13 @@
         navigateToView('landing');
       }
     }
+    const unverifiedBanner = $('#unverifiedBanner');
+    if (unverifiedBanner) {
+      const needsVerification = Boolean(user && user.user_id && !isAdmin &&
+        user.verification_status !== 'VERIFIED');
+      unverifiedBanner.hidden = !needsVerification;
+    }
+
     updateVerificationNavIndicator();
   }
 
@@ -6017,8 +6385,15 @@
     $('#editLastName').value = user.last_name || '';
     $('#editPhone').value = user.phone || '';
     const brgySelect = $('#editBarangay');
-    if (brgySelect && user.barangay) {
-      brgySelect.value = user.barangay;
+    if (brgySelect) {
+      const storedBarangay = user.outside_address ? OUTSIDE_BARANGAY : canonicalBarangay(user.barangay || '');
+      brgySelect.value = Array.from(brgySelect.options).some(option => option.value === storedBarangay)
+        ? storedBarangay
+        : '';
+      const outsideInput = $('#editOutsideAddress');
+      if (outsideInput) outsideInput.value = user.outside_address || '';
+      if (typeof brgySelect._csSync === 'function') brgySelect._csSync();
+      syncOutsideAddressField(brgySelect);
     }
 
     // Preview avatar
@@ -6125,9 +6500,18 @@
     const lastName = ($('#editLastName').value || '').trim();
     const phone = ($('#editPhone').value || '').trim();
     const barangay = $('#editBarangay').value;
+    const outsideAddress = ($('#editOutsideAddress')?.value || '').trim();
 
     if (!firstName || !lastName) {
       showToast('First name and last name are required.');
+      return;
+    }
+    if (!barangay) {
+      showToast('Choose your barangay, or select “Outside Koronadal City”.');
+      return;
+    }
+    if (barangay === OUTSIDE_BARANGAY && !outsideAddress) {
+      showToast('Type your city or municipality and province.');
       return;
     }
 
@@ -6137,9 +6521,25 @@
     user.last_name = lastName;
     user.phone = phone;
     user.barangay = barangay;
+    user.outside_address = outsideAddress;
+    user.city = outsideAddress || 'Koronadal City';
     user.avatar_url = _pendingAvatarDataUrl || null;
 
     marbsDB.save();
+
+    // Persist the profile changes to Firestore for the signed-in account.
+    if (window.firestoreDb && marbsDB.syncFieldsToFirestore) {
+      marbsDB.syncFieldsToFirestore('users', user.user_id, {
+        first_name: firstName,
+        middle_name: middleName,
+        last_name: lastName,
+        phone: phone,
+        barangay: barangay,
+        outside_address: outsideAddress,
+        city: user.city,
+        avatar_url: _pendingAvatarDataUrl || null
+      }).catch(() => {});
+    }
 
     // Sync to Supabase if available
     if (window.supabaseClient && user.user_id && !user.user_id.startsWith('USR-')) {
@@ -6627,8 +7027,49 @@
     const trigger = openCustomSelect.querySelector('.cs-trigger');
     const menu = openCustomSelect.querySelector('.cs-menu');
     if (trigger) trigger.setAttribute('aria-expanded', 'false');
-    if (menu) menu.hidden = true;
+    if (menu) {
+      menu.hidden = true;
+      menu.classList.remove('cs-menu-up');
+      menu.removeAttribute('style');
+    }
     openCustomSelect = null;
+  }
+
+  /**
+   * Place an open listbox against the viewport instead of its parent. Modals
+   * scroll with `overflow-y: auto`, which clips an absolutely positioned menu
+   * on small screens; a fixed menu escapes that clip and flips upward when the
+   * trigger sits near the bottom of the phone.
+   */
+  function positionCustomSelectMenu(trigger, menu) {
+    if (!trigger || !menu) return;
+    const rect = trigger.getBoundingClientRect();
+    const viewportH = window.innerHeight || document.documentElement.clientHeight;
+    const viewportW = window.innerWidth || document.documentElement.clientWidth;
+    const gap = 6;
+    const edge = 10;
+    const spaceBelow = viewportH - rect.bottom - gap - edge;
+    const spaceAbove = rect.top - gap - edge;
+    const openUp = spaceBelow < 180 && spaceAbove > spaceBelow;
+    const width = Math.max(160, Math.min(rect.width, viewportW - edge * 2));
+
+    menu.style.position = 'fixed';
+    menu.style.left = Math.max(edge, Math.min(rect.left, viewportW - width - edge)) + 'px';
+    menu.style.width = width + 'px';
+    menu.style.minWidth = width + 'px';
+    menu.style.maxWidth = width + 'px';
+    menu.style.zIndex = '3000';
+    if (openUp) {
+      menu.classList.add('cs-menu-up');
+      menu.style.top = 'auto';
+      menu.style.bottom = (viewportH - rect.top + gap) + 'px';
+      menu.style.maxHeight = Math.max(140, Math.min(260, spaceAbove)) + 'px';
+    } else {
+      menu.classList.remove('cs-menu-up');
+      menu.style.bottom = 'auto';
+      menu.style.top = (rect.bottom + gap) + 'px';
+      menu.style.maxHeight = Math.max(140, Math.min(260, spaceBelow)) + 'px';
+    }
   }
 
   function buildCustomSelect(sel) {
@@ -6637,6 +7078,11 @@
 
     const wrap = document.createElement('div');
     wrap.className = 'cs';
+    // A select that starts hidden (for example a mode-specific field) must not
+    // leave its custom trigger visible.
+    if (sel.hidden || (sel.style && sel.style.display === 'none')) {
+      wrap.style.display = 'none';
+    }
 
     // Mirror the select's own classes so form styling still applies.
     const mirrored = (sel.className || '').trim();
@@ -6691,6 +7137,7 @@
       trigger.setAttribute('aria-expanded', 'true');
       menu.hidden = false;
       openCustomSelect = wrap;
+      positionCustomSelectMenu(trigger, menu);
       const sel2 = menu.querySelector('.cs-option[aria-selected="true"]') || menu.querySelector('.cs-option');
       if (sel2) {
         sel2.classList.add('is-active');
@@ -6777,6 +7224,10 @@
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && openCustomSelect) closeCustomSelect();
   });
+  // A fixed menu cannot follow its trigger when the page or modal scrolls, so
+  // close it rather than letting it float over unrelated content.
+  window.addEventListener('resize', () => closeCustomSelect());
+  window.addEventListener('scroll', () => closeCustomSelect(), true);
 
   /**
    * Selects also arrive after boot - modals build their markup on demand and

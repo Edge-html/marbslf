@@ -72,13 +72,13 @@ service cloud.firestore {
       function validReport() {
         return request.resource.data.keys().hasOnly([
             'report_id', 'reporter_id', 'reported_user_id', 'reported_post_id', 'reported_message_id',
-            'target_type', 'target_id', 'reason', 'details', 'status',
+            'target_type', 'target_id', 'category', 'reason', 'details', 'status',
             'admin_action', 'created_at'
           ])
           && reportId.matches('^REP-[A-Za-z0-9-]{12,80}$')
           && request.resource.data.report_id == reportId
           && request.resource.data.reporter_id == request.auth.uid
-          && request.resource.data.target_type in ['GENERAL', 'POST', 'USER', 'MESSAGE']
+          && request.resource.data.target_type in ['GENERAL', 'POST', 'USER', 'MESSAGE', 'FEEDBACK']
           && request.resource.data.target_id is string
           && request.resource.data.target_id.matches('^[A-Za-z0-9_-]{1,160}$')
           && request.resource.data.target_id.size() <= 160
@@ -103,13 +103,17 @@ service cloud.firestore {
           && request.resource.data.reason is string
           && request.resource.data.reason in [
             'Suspicious Reward Request', 'Fake Post', 'Fake Claim', 'Scam',
-            'Harassment', 'Incorrect Information', 'Other'
+            'Harassment', 'Incorrect Information', 'Other',
+            'Suggestion to Improve the App', 'Problem or Bug', 'Compliment',
+            'Safety Concern', 'General Feedback'
           ]
           && request.resource.data.details is string
           && request.resource.data.details.size() >= 10
           && request.resource.data.details.size() <= 1000
           && request.resource.data.status == 'UNDER_REVIEW'
-          && request.resource.data.admin_action == 'Pending administrator inspection'
+          && request.resource.data.admin_action in [
+            'Pending administrator inspection', 'Pending admin review of feedback'
+          ]
           && request.resource.data.created_at is string;
       }
 
@@ -246,15 +250,15 @@ service cloud.firestore {
         && request.resource.data.points_balance == 50
         && request.resource.data.keys().hasOnly([
           'user_id', 'first_name', 'middle_name', 'last_name', 'public_alias',
-          'date_of_birth', 'email', 'phone', 'username', 'barangay', 'province',
-          'city', 'account_status', 'verification_status', 'points_balance',
+          'date_of_birth', 'email', 'phone', 'username', 'barangay', 'outside_address',
+          'province', 'city', 'account_status', 'verification_status', 'points_balance',
           'role', 'created_at', 'avatar_url', 'rating_avg', 'rating_count'
         ]));
       allow update: if isAdmin() || (signedIn()
         && request.auth.uid == userId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'first_name', 'middle_name', 'last_name', 'phone', 'username',
-          'date_of_birth', 'barangay', 'avatar_url'
+          'date_of_birth', 'barangay', 'outside_address', 'city', 'avatar_url'
         ]));
       allow delete: if isAdmin();
     }
