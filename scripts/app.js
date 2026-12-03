@@ -7326,6 +7326,11 @@ if (window.firebaseAdminClaim) {
       trigger.focus();
     });
 
+    // Prevent document click handler from closing menu when scrolling/tapping inside it
+    menu.addEventListener('mousedown', (e) => e.stopPropagation());
+    menu.addEventListener('touchstart', (e) => e.stopPropagation());
+    menu.addEventListener('pointerdown', (e) => e.stopPropagation());
+
     // Arrow keys move the highlight, Enter commits, Escape cancels.
     wrap.addEventListener('keydown', (e) => {
       const items = Array.from(menu.querySelectorAll('.cs-option'));
