@@ -4455,7 +4455,7 @@ if (window.firebaseAdminClaim) {
             } else {
               showNotificationModal({
                 title: 'Email Not Verified',
-                message: `Your email <strong>${err.email}</strong> is not verified yet. We could not send the verification email. Please try again later or contact support.`,
+                message: `Your email <strong>${err.email}</strong> is not verified yet. Email error: ${err.emailError || 'Unknown error'}. Please check EmailJS configuration.`,
                 btnText: 'Understood'
               });
             }
@@ -4779,7 +4779,7 @@ if (window.firebaseAdminClaim) {
             } else {
               showNotificationModal({
                 title: 'Email Not Verified',
-                message: `Your email <strong>${err.email}</strong> is not verified yet. We could not send the verification email. Please try again later or contact support.`,
+                message: `Your email <strong>${err.email}</strong> is not verified yet. Email error: ${err.emailError || 'Unknown error'}. Please check EmailJS configuration.`,
                 btnText: 'Understood'
               });
             }

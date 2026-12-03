@@ -15,13 +15,19 @@ const firebaseConfig = {
 };
 
 // EmailJS Configuration - Get these from https://www.emailjs.com/
-// 1. Create account at emailjs.com
-// 2. Add an email service (Gmail, Outlook, etc.)
-// 3. Create an email template with: {{to_email}}, {{verification_link}}, {{user_name}}
-// 4. Copy your Public Key, Service ID, and Template ID below
 const EMAILJS_PUBLIC_KEY = 'KMt2DrT8ZlKnjTaKh';
 const EMAILJS_SERVICE_ID = 'service_wgp1fhd';
 const EMAILJS_TEMPLATE_ID = 'template_waxreim';
+
+// Initialize EmailJS
+try {
+  if (typeof emailjs !== 'undefined' && EMAILJS_PUBLIC_KEY !== 'YOUR_EMAILJS_PUBLIC_KEY') {
+    emailjs.init(EMAILJS_PUBLIC_KEY);
+    console.log('✓ EmailJS initialized');
+  }
+} catch (e) {
+  console.warn('EmailJS init note:', e);
+}
 
 let firebaseApp = null;
 let firebaseAuth = null;
@@ -45,25 +51,32 @@ try {
 // Send verification email via EmailJS
 async function sendVerificationEmail(email, verificationLink, userName) {
   try {
-    // Check if EmailJS SDK is loaded
     if (typeof emailjs === 'undefined') {
-      console.error('EmailJS SDK not loaded - check script order in index.html');
+      console.error('EmailJS SDK not loaded');
       return { success: false, error: 'EmailJS SDK not loaded' };
     }
 
     console.log('Sending verification email to:', email);
-    const response = await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
-      to_email: email,
-      verification_link: verificationLink,
-      user_name: userName || 'Citizen',
-      reply_to: 'noreply@marbslf.vercel.app'
-    }, EMAILJS_PUBLIC_KEY);
     
-    console.log('✓ Verification email sent to:', email, 'Status:', response.status);
+    // Use standard EmailJS template variable names
+    const templateParams = {
+      to_email: email,
+      to_name: userName || 'Citizen',
+      from_name: 'MarbsLF',
+      verification_link: verificationLink,
+      link: verificationLink,  // fallback variable name
+      user_name: userName || 'Citizen',
+      email: email,
+      reply_to: 'noreply@marbslf.vercel.app'
+    };
+
+    const response = await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, templateParams);
+    
+    console.log('✓ Verification email sent:', response.status, response.text);
     return { success: true, response };
   } catch (error) {
-    console.error('Failed to send verification email:', error);
-    return { success: false, error: error.message || 'Failed to send email' };
+    console.error('EmailJS error:', error);
+    return { success: false, error: error.text || error.message || 'Email send failed' };
   }
 }
 
@@ -304,11 +317,12 @@ async function signInWithEmailOrUsername(identifier, password) {
       
       await firebaseAuth.signOut();
       
-      // Throw error with verification link attached (fallback if email fails)
+      // Throw error with verification details
       const error = new Error('EMAIL_NOT_VERIFIED');
       error.verificationLink = verificationLink;
       error.email = emailToUse;
       error.emailSent = emailResult.success;
+      error.emailError = emailResult.error;
       throw error;
     }
 
