@@ -264,6 +264,9 @@
   let activeCameraContext = null; // 'lost', 'found', 'id', or 'claim_proof'
   let capturedPhotoPayload = null;
   let capturedIdSelfiePayload = null;
+  // Kept separate from capturedPhotoPayload so a lost/found photo can never be
+  // mistaken for the ID document during identity submission.
+  let capturedIdDocPayload = null;
   let claimPhotoPayload = null;
   let lostUploadedPhotos = []; // Array of photo objects { image_data, image_hash, timestamp }
   let pendingLostPost = null;
@@ -1805,13 +1808,40 @@
       if (lostFileInput) lostFileInput.click();
     });
 
-    $('#reportFoundCameraTrigger').addEventListener('click', () => {
+    const openFoundCamera = () => {
       activeCameraContext = 'found';
       marbsCamera.open({
         category: 'found_item',
         onCapture: handlePhotoCaptured
       });
-    });
+    };
+    $('#reportFoundCameraTrigger').addEventListener('click', openFoundCamera);
+    const foundCameraBtn = $('#foundCameraOpenBtn');
+    if (foundCameraBtn) foundCameraBtn.addEventListener('click', openFoundCamera);
+
+    // Found-item reports accept a device upload as well as a camera capture.
+    const foundUploadBtn = $('#foundUploadFileBtn');
+    const foundFileInput = $('#foundFileInput');
+    if (foundUploadBtn && foundFileInput) {
+      foundUploadBtn.addEventListener('click', () => foundFileInput.click());
+      foundFileInput.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        try {
+          const base64Data = await compressPostImage(file);
+          activeCameraContext = 'found';
+          handlePhotoCaptured({
+            image_data: base64Data,
+            image_hash: 'UPLOAD-' + Math.random().toString(36).substring(2, 10).toUpperCase(),
+            timestamp: new Date().toISOString()
+          });
+        } catch (error) {
+          alert(error.message || 'Could not process the selected photo.');
+        } finally {
+          foundFileInput.value = '';
+        }
+      });
+    }
 
     const openIdCamera = () => {
       activeCameraContext = 'id';
@@ -1832,6 +1862,33 @@
     if ($('#verifyIdCameraTrigger')) $('#verifyIdCameraTrigger').addEventListener('click', openIdCamera);
     if ($('#verifyIdCameraBtn')) $('#verifyIdCameraBtn').addEventListener('click', openIdCamera);
     if ($('#verifySelfieCameraTrigger')) $('#verifySelfieCameraTrigger').addEventListener('click', openSelfieCamera);
+    if ($('#verifySelfieCameraBtn')) $('#verifySelfieCameraBtn').addEventListener('click', openSelfieCamera);
+
+    // Selfie upload fallback: some desktop devices have no working camera, and
+    // blocking them entirely would make verification impossible.
+    const selfieFileInput = $('#selfieFileInput');
+    const verifySelfieUploadBtn = $('#verifySelfieUploadBtn');
+    if (verifySelfieUploadBtn && selfieFileInput) {
+      verifySelfieUploadBtn.addEventListener('click', () => selfieFileInput.click());
+      selfieFileInput.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        try {
+          const base64Data = await compressPostImage(file);
+          activeCameraContext = 'id_selfie';
+          handlePhotoCaptured({
+            image_data: base64Data,
+            image_hash: 'UPLOAD-' + Math.random().toString(36).substring(2, 10).toUpperCase(),
+            timestamp: new Date().toISOString()
+          });
+        } catch (error) {
+          alert(error.message || 'Could not process the selected selfie.');
+        } finally {
+          selfieFileInput.value = '';
+        }
+      });
+    }
+
     // ID File Upload option
     const idFileInput = $('#idFileInput');
     const verifyIdUploadBtn = $('#verifyIdUploadBtn');
@@ -1848,7 +1905,6 @@
             image_hash: 'UPLOAD-' + Math.random().toString(36).substring(2, 10).toUpperCase(),
             timestamp: new Date().toISOString()
           });
-          showToast('Optimized ID image added.');
         } catch (error) {
           alert(error.message || 'Could not process the selected ID image.');
         } finally {
@@ -1870,10 +1926,13 @@
       if (prompt) prompt.style.display = 'none';
       const hash = $('#selfiePhotoHashTag');
       if (hash) {
-        hash.textContent = 'Selfie captured for manual visual review';
+        const uploaded = String(payload.image_hash || '').startsWith('UPLOAD-');
+        hash.textContent = uploaded
+          ? 'Selfie added for manual visual review'
+          : 'Selfie captured for manual visual review';
         hash.style.display = 'block';
       }
-      showToast('Selfie captured. An administrator will compare it with your ID photo.');
+      showToast('Selfie added. An administrator will compare it with your ID photo.');
       return;
     }
     capturedPhotoPayload = payload;
@@ -1906,12 +1965,16 @@
         `).join('');
       }
     } else if (activeCameraContext === 'found') {
+      const uploaded = String(payload.image_hash || '').startsWith('UPLOAD-');
       $('#foundPhotoPreview').src = payload.image_data;
       $('#foundPhotoPreview').style.display = 'block';
       $('#foundCameraPrompt').style.display = 'none';
-      $('#foundPhotoHashTag').textContent = `Proof Hash: ${payload.image_hash} (Camera Verified)`;
+      $('#foundPhotoHashTag').textContent = uploaded
+        ? `Photo added from device (${payload.image_hash})`
+        : `Proof Hash: ${payload.image_hash} (Camera Verified)`;
       $('#foundPhotoHashTag').style.display = 'block';
     } else if (activeCameraContext === 'id') {
+      capturedIdDocPayload = payload;
       $('#idPhotoPreview').src = payload.image_data;
       $('#idPhotoPreview').style.display = 'block';
       $('#idCameraPrompt').style.display = 'none';
@@ -1922,7 +1985,14 @@
       return;
     }
 
-    showToast('Photo captured and watermarked with MarbsLF timestamp!');
+    const uploadedPhoto = String(payload.image_hash || '').startsWith('UPLOAD-');
+    if (activeCameraContext === 'found') {
+      showToast(uploadedPhoto ? 'Photo added to your found report.' : 'Photo captured for your found report.');
+    } else if (activeCameraContext === 'id') {
+      showToast(uploadedPhoto ? 'ID photo added from your device.' : 'ID photo captured for review.');
+    } else {
+      showToast('Photo captured and watermarked with MarbsLF timestamp!');
+    }
   }
 
   function handleClaimPhotoCaptured(payload) {
@@ -2003,7 +2073,30 @@
     }
 
     // Self-healing check: an approved ID record for this exact account.
-    if (user.verification_status === 'VERIFIED') return true;
+    if (user.verification_status === 'VERIFIED') {
+      // Check if verification is expired (older than 1 year)
+      const approvedVer = window.marbsDB?.data?.id_verifications?.find(v => {
+        if (v.status !== 'VERIFIED') return false;
+        return Boolean(v.user_id) && (v.user_id === user.user_id || v.user_id === user.email);
+      });
+      
+      if (approvedVer && approvedVer.reviewed_at) {
+        const daysSinceReview = (Date.now() - new Date(approvedVer.reviewed_at).getTime()) / (1000 * 60 * 60 * 24);
+        if (daysSinceReview > 365) {
+          // Verification expired - treat as unverified
+          showNotificationModal({
+            title: 'Verification Expired',
+            message: 'Your identity verification is more than 1 year old. Please submit a new ID verification to continue posting and claiming.',
+            btnText: 'Renew Verification',
+            onAction: () => {
+              openIdVerificationModal();
+            }
+          });
+          return false;
+        }
+      }
+      return true;
+    }
 
     if (window.marbsDB && Array.isArray(window.marbsDB.data.id_verifications)) {
       const approvedVer = window.marbsDB.data.id_verifications.find(v => {
@@ -2423,7 +2516,7 @@
         reward_amount_private: true,
         image: foundPhoto,
         images: foundPhoto ? [foundPhoto] : [],
-        camera_verified: !!foundPhoto,
+        camera_verified: !!foundPhoto && !String(capturedPhotoPayload.image_hash || '').startsWith('UPLOAD-'),
         photo_hash: foundPhoto ? capturedPhotoPayload.image_hash : 'NO_PHOTO_HASH',
         likes_count: 0,
         created_at: pendingFoundPost?.created_at || savedPendingPost?.created_at || new Date().toISOString(),
@@ -3983,6 +4076,7 @@
   function resetIdVerificationPhotos() {
     capturedPhotoPayload = null;
     capturedIdSelfiePayload = null;
+    capturedIdDocPayload = null;
     if (activeCameraContext === 'id' || activeCameraContext === 'id_selfie') activeCameraContext = null;
     const elements = [
       ['idPhotoPreview', 'idCameraPrompt', 'idPhotoHashTag'],
@@ -4016,25 +4110,48 @@
           showToast('Sign in and reconnect to Firebase before submitting your ID.');
           return;
         }
+        const idPhotoForReview = capturedIdDocPayload;
         const selfieForReview = capturedIdSelfiePayload;
         const termsAgreed = Boolean($('#verificationTermsConsent')?.checked);
         const privacyAgreed = Boolean($('#verificationPrivacyConsent')?.checked);
-        if (!capturedPhotoPayload?.image_data || !selfieForReview?.image_data) {
-          showToast('Add your ID photo and take a selfie in this verification form.');
+        if (!idPhotoForReview?.image_data || !selfieForReview?.image_data) {
+          showToast('Add your ID photo and a selfie in this verification form.');
           return;
         }
         if (!termsAgreed || !privacyAgreed) {
           showToast('Read and tick both the Terms and Conditions and the Data Privacy Notice before submitting.');
           return;
         }
-        if (capturedPhotoPayload.image_data.length + selfieForReview.image_data.length > 850000) {
-          showToast('These images are too large to submit safely. Upload a smaller ID image and retake the selfie.');
+        if (idPhotoForReview.image_data.length + selfieForReview.image_data.length > 850000) {
+          showToast('These images are too large to submit safely. Choose smaller photos and try again.');
           return;
         }
-        if (window.firebaseAdminClaim) {
+if (window.firebaseAdminClaim) {
           showToast('Administrator accounts do not submit citizen identity verifications.');
           return;
         }
+
+        // Rate limiting: prevent spam submissions (24-hour cooldown)
+        const recentSubmission = marbsDB.data.id_verifications?.find(v =>
+          v.user_id === user.user_id &&
+          v.submitted_at &&
+          (Date.now() - new Date(v.submitted_at).getTime()) < 24 * 60 * 60 * 1000
+        );
+        if (recentSubmission) {
+          const hoursAgo = Math.floor((Date.now() - new Date(recentSubmission.submitted_at).getTime()) / (60 * 60 * 1000));
+          showToast(`You recently submitted a verification ${hoursAgo} hour(s) ago. Please wait ${24 - hoursAgo} more hour(s) before submitting again.`);
+          return;
+        }
+
+        // Check for existing pending/verified verification
+        const existingVer = marbsDB.data.id_verifications?.find(v =>
+          v.user_id === user.user_id && ['PENDING', 'VERIFIED'].includes(v.status)
+        );
+        if (existingVer) {
+          showToast(`You already have a ${existingVer.status.toLowerCase()} verification. Contact admin if you need to update it.`);
+          return;
+        }
+
         const submitButton = form.querySelector('[type="submit"]');
         if (submitButton?.disabled) return;
         if (submitButton) submitButton.disabled = true;
@@ -4046,10 +4163,10 @@
           user_id: user.user_id,
           full_legal_name: legalName || `${user.first_name} ${user.last_name}`,
           id_type: idType,
-          id_image: capturedPhotoPayload.image_data,
+          id_image: idPhotoForReview.image_data,
           selfie_image: selfieForReview.image_data,
-          camera_verified: !!capturedPhotoPayload && !String(capturedPhotoPayload.image_hash || '').startsWith('UPLOAD-'),
-          selfie_camera_verified: true,
+          camera_verified: !String(idPhotoForReview.image_hash || '').startsWith('UPLOAD-'),
+          selfie_camera_verified: !String(selfieForReview.image_hash || '').startsWith('UPLOAD-'),
           consented_to_visual_comparison: true,
           consented_to_terms: true,
           terms_version: 'ID-VERIFICATION-TERMS-2026-01',
@@ -4826,6 +4943,7 @@
 
   function renderAdminPortal() {
     renderAdminStats();
+    renderAdminHomeFeed();
     renderAdminPosts();
     renderAdminVerifications();
     renderAdminSafePlaces();
@@ -4846,6 +4964,49 @@
     $('#adminStatPetReunions').textContent = petReunions;
     $('#adminStatPointsTotal').textContent = `${totalPoints} MP`;
     $('#adminStatActiveUsers').textContent = marbsDB.data.users.length;
+  }
+
+  function renderAdminHomeFeed() {
+    const container = $('#adminHomeFeed');
+    if (!container) return;
+
+    const approvedPosts = (marbsDB.data.posts || []).filter(p => p.status === 'APPROVED' || p.status === 'RESOLVED');
+
+    if (approvedPosts.length === 0) {
+      container.innerHTML = `
+        <div style="grid-column: 1 / -1; text-align: center; padding: 32px 16px; color: var(--text-muted); font-size: 13px;">
+          No approved posts in the feed yet.
+        </div>`;
+      return;
+    }
+
+    container.innerHTML = approvedPosts.slice(0, 20).map(p => {
+      const postId = escapeHtml(p.post_id || '');
+      const itemName = escapeHtml(p.item_name || 'Unknown Item');
+      const postType = p.post_type === 'LOST' ? 'LOST' : p.post_type === 'FOUND' ? 'FOUND' : 'UNKNOWN';
+      const category = escapeHtml(p.category || 'General');
+      const location = escapeHtml(p.general_location || 'Koronadal City');
+      const imageUrl = p.image_url || '';
+      const datePosted = p.created_at ? new Date(p.created_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+      const statusClass = p.status === 'RESOLVED' ? 'resolved' : '';
+
+      return `
+        <article class="post-card ${statusClass} ${!imageUrl ? 'ig-post-nophoto' : ''}" data-post-id="${postId}" tabindex="0" role="button" aria-label="View ${postType} item: ${itemName}" onclick="window.marbsApp.openPostDetailModal('${postId}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.marbsApp.openPostDetailModal('${postId}');}">
+          ${imageUrl ? `<div class="post-media"><img src="${imageUrl}" alt="${itemName}" loading="lazy"></div>` : `<div class="post-media ig-post-placeholder"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></div>`}
+          <div class="post-body">
+            <div class="post-header">
+              <span class="post-type ${postType.toLowerCase()}">${postType}</span>
+              <span class="post-category">${category}</span>
+            </div>
+            <h3 class="post-title">${itemName}</h3>
+            <div class="post-meta">
+              <span class="post-location"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>${location}</span>
+              <span class="post-date">${datePosted}</span>
+            </div>
+          </div>
+        </article>
+      `;
+    }).join('');
   }
 
   function renderAdminPosts() {

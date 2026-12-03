@@ -11,6 +11,8 @@ class MarbsCamera {
     this.onPhotoAccepted = null;
     this.targetCategory = 'item'; // 'item', 'pet', or 'id'
     this.audioCtx = null;
+    // True when no physical sensor is available and the preview is synthetic.
+    this.isSimulated = false;
   }
 
   // Play subtle shutter click via Web Audio API
@@ -100,6 +102,7 @@ class MarbsCamera {
         }
 
         if (stream) {
+          this.isSimulated = false;
           this.stream = stream;
           videoEl.srcObject = stream;
           videoEl.setAttribute('playsinline', 'true');
@@ -118,6 +121,9 @@ class MarbsCamera {
   }
 
   fallbackSimulatedStream(videoEl) {
+    // No real sensor: the preview is synthetic, so identity captures must be
+    // refused rather than submitted as "camera verified" proof.
+    this.isSimulated = true;
     // Render animated simulated viewfinder canvas
     const canvas = document.createElement('canvas');
     canvas.width = 640;
@@ -182,6 +188,10 @@ class MarbsCamera {
   }
 
   snapPhoto() {
+    if (this.isSimulated && String(this.targetCategory).startsWith('identity')) {
+      alert('No working camera was detected. For identity documents, close this window and use the "Upload ID from Device" or "Upload Selfie" button so a real photo is reviewed.');
+      return;
+    }
     this.playShutterSound();
     
     // Flash effect
