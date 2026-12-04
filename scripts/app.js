@@ -484,20 +484,27 @@
     
     try {
       let verificationData = null;
-      
-      // Try Firestore first
-      if (firestoreDb) {
-        try {
-          const doc = await firestoreDb.collection('email_verifications').doc(token).get();
-          if (doc.exists) verificationData = doc.data();
-        } catch (e) {
-          console.warn('Firestore verification lookup failed:', e);
-        }
+
+      // Check the local cache first. On the device that registered, this is
+      // instant and lets the login marker be set without a cold network read.
+      if (window.marbsDB?.data?.email_verifications) {
+        verificationData = window.marbsDB.data.email_verifications.find(v => v.token === token) || null;
       }
-      
-      // Fallback to local cache
-      if (!verificationData && window.marbsDB?.data?.email_verifications) {
-        verificationData = window.marbsDB.data.email_verifications.find(v => v.token === token);
+
+      // Otherwise ask Firestore. Retry once because a mobile network can drop
+      // the first read and the link would otherwise look invalid.
+      if (!verificationData && firestoreDb) {
+        for (let attempt = 0; attempt < 2 && !verificationData; attempt += 1) {
+          try {
+            const doc = await firestoreDb.collection('email_verifications').doc(token).get({ source: 'server' });
+            if (doc.exists) verificationData = doc.data();
+          } catch (e) {
+            console.warn('Firestore verification lookup failed:', e);
+          }
+          if (!verificationData && attempt === 0) {
+            await new Promise(resolve => setTimeout(resolve, 800));
+          }
+        }
       }
       
       if (!verificationData) {
@@ -512,43 +519,81 @@
       }
       
       if (verificationData.used) {
-        showToast('This verification link has already been used.');
+        // A mail scanner or an earlier click may have already consumed it.
+        // The account is verified in that case, so send the person to sign in.
+        try {
+          localStorage.setItem(`marbslf_email_verified_${verificationData.user_id}`, '1');
+        } catch (e) { /* storage unavailable */ }
+        if (window.marbsDB?.data?.users) {
+          const user = window.marbsDB.data.users.find(u => u.user_id === verificationData.user_id);
+          if (user) {
+            user.email_verified = true;
+            window.marbsDB.save();
+          }
+        }
+        showToast('This link was already used. Try signing in; your email may already be verified.');
+        setTimeout(() => {
+          const loginModal = document.getElementById('loginModal');
+          if (loginModal) loginModal.classList.add('active');
+        }, 800);
         return;
       }
       
-      // Mark as used
+      // Mark locally FIRST. The Firestore write can take a moment, and a login
+      // in another tab must not race it and trigger another verification email.
       verificationData.used = true;
       verificationData.verified_at = new Date().toISOString();
-      
-      // Update in Firestore
+      const userId = verificationData.user_id;
+
+      try {
+        localStorage.setItem(`marbslf_email_verified_${userId}`, '1');
+      } catch (e) { /* storage unavailable */ }
+
+      if (window.marbsDB?.data?.email_verifications) {
+        const idx = window.marbsDB.data.email_verifications.findIndex(v => v.token === token);
+        if (idx >= 0) {
+          window.marbsDB.data.email_verifications[idx] = verificationData;
+        }
+      }
+
+      // Email confirmation is separate from identity verification. Mark only
+      // the mailbox here; posting and claiming still require a reviewed ID.
+      if (window.marbsDB?.data?.users) {
+        const user = window.marbsDB.data.users.find(u => u.user_id === userId);
+        if (user) {
+          user.email_verified = true;
+        }
+      }
+      if (window.marbsDB?.save) window.marbsDB.save();
+
+      // Persist the proof. The per-user marker is a direct document read on
+      // login, which is more reliable than querying every token.
       if (firestoreDb) {
+        try {
+          await firestoreDb.collection('email_verified_users').doc(userId).set({
+            user_id: userId,
+            email: verificationData.email || '',
+            verified: true,
+            verified_at: verificationData.verified_at,
+            token
+          });
+        } catch (e) {
+          console.warn('Firestore verification marker write failed:', e);
+        }
         try {
           await firestoreDb.collection('email_verifications').doc(token).update({
             used: true,
             verified_at: verificationData.verified_at
           });
         } catch (e) {
-          console.warn('Firestore update failed:', e);
+          console.warn('Firestore token update failed:', e);
         }
-      }
-      
-      // Update in local cache
-      if (window.marbsDB?.data?.email_verifications) {
-        const idx = window.marbsDB.data.email_verifications.findIndex(v => v.token === token);
-        if (idx >= 0) {
-          window.marbsDB.data.email_verifications[idx] = verificationData;
-          window.marbsDB.save();
-        }
-      }
-      
-      // Email confirmation is separate from identity verification. Mark only
-      // the mailbox here; posting and claiming still require a reviewed ID.
-      const userId = verificationData.user_id;
-      if (window.marbsDB?.data?.users) {
-        const user = window.marbsDB.data.users.find(u => u.user_id === userId);
-        if (user) {
-          user.email_verified = true;
-          window.marbsDB.save();
+        try {
+          await firestoreDb.collection('users').doc(userId).update({
+            email_verified: true
+          });
+        } catch (e) {
+          // The users rule only allows profile edits by the owner; ignore.
         }
       }
       
@@ -4440,7 +4485,13 @@ if (window.firebaseAdminClaim) {
           showToast(`Welcome back, ${currentUser.first_name}!`);
         } catch (err) {
           if (err.message === 'EMAIL_NOT_VERIFIED') {
-            if (err.emailSent) {
+            if (err.emailPending) {
+              showNotificationModal({
+                title: 'Verification still pending',
+                message: `We could not confirm your email yet. If you just clicked the verification link, wait a moment and sign in again. If you still need a new link, try again in a minute.`,
+                btnText: 'Understood'
+              });
+            } else if (err.emailSent) {
               showNotificationModal({
                 title: 'Email Not Verified',
                 message: `We sent a new verification email to <strong>${err.email}</strong>. Check your inbox and spam folder, click the link, then sign in again.`,
@@ -4764,7 +4815,13 @@ if (window.firebaseAdminClaim) {
           showToast(`Welcome to MarbsLF, ${currentUser.first_name}!`);
         } catch (err) {
           if (err.message === 'EMAIL_NOT_VERIFIED') {
-            if (err.emailSent) {
+            if (err.emailPending) {
+              showNotificationModal({
+                title: 'Verification still pending',
+                message: `We could not confirm your email yet. If you just clicked the verification link, wait a moment and sign in again. If you still need a new link, try again in a minute.`,
+                btnText: 'Understood'
+              });
+            } else if (err.emailSent) {
               showNotificationModal({
                 title: 'Email Not Verified',
                 message: `We sent a new verification email to <strong>${err.email}</strong>. Check your inbox and spam folder, click the link, then sign in again.`,

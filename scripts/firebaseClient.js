@@ -303,25 +303,108 @@ async function signUpWithEmailPassword({ email, password, firstName, middleName,
 // The app sends its own verification links (EmailJS + a Firestore token) so it
 // does not depend on Firebase Hosting. Firebase Auth never flips
 // `emailVerified` for that flow, so a used token is the authoritative proof.
+// The link can be opened on a phone while the person signs in on a laptop, and
+// the token write can still be in flight when the login check runs. Check the
+// local marker first, then cap the server reads and retry once.
+// Set when the authoritative verification lookup could not reach Firestore.
+// The login form uses this to avoid sending another email while the first one
+// may still be propagating, which is what caused the resend loop.
+let lastEmailVerificationLookupFailed = false;
+
 async function hasUsedEmailVerificationToken(uid) {
+  lastEmailVerificationLookupFailed = false;
   if (!uid) return false;
+
   const localTokens = window.marbsDB?.data?.email_verifications || [];
   if (localTokens.some(t => t && t.user_id === uid && t.used)) return true;
-  if (!firestoreDb) return false;
+
   try {
-    const snap = await firestoreDb.collection('email_verifications')
-      .where('user_id', '==', uid)
-      .get();
+    if (localStorage.getItem(`marbslf_email_verified_${uid}`) === '1') return true;
+  } catch (e) { /* storage unavailable */ }
+
+  if (!firestoreDb) return false;
+
+  const hasUsed = snapshot => {
     let used = false;
-    snap.forEach(doc => {
+    snapshot.forEach(doc => {
       const data = doc.data();
       if (data && data.used) used = true;
     });
     return used;
+  };
+
+  // Cache reads are instant and never hit the network.
+  try {
+    const cachedMarker = await firestoreDb.collection('email_verified_users').doc(uid).get({ source: 'cache' });
+    if (cachedMarker.exists && cachedMarker.data()?.verified) return true;
+  } catch (e) { /* no cached marker */ }
+  try {
+    const cachedTokens = await firestoreDb.collection('email_verifications')
+      .where('user_id', '==', uid)
+      .get({ source: 'cache' });
+    if (hasUsed(cachedTokens)) return true;
+  } catch (e) { /* no cached query */ }
+
+  // A server read that never resolves must not freeze the login form. The
+  // first read after a cold page load can be slow, so give it more room.
+  const serverRead = (promise, timeoutMs) => Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('verification lookup timed out')), timeoutMs))
+  ]);
+
+  const noteLookupFailure = (error, label) => {
+    console.warn(label, error.message);
+  };
+
+  // The token query is authoritative, so try it before the per-user marker.
+  let tokenLookupFailed = false;
+  try {
+    const tokens = await serverRead(
+      firestoreDb.collection('email_verifications')
+        .where('user_id', '==', uid)
+        .get({ source: 'server' }),
+      3500
+    );
+    if (hasUsed(tokens)) return true;
   } catch (error) {
-    console.warn('Email verification lookup failed:', error.message);
+    noteLookupFailure(error, 'Email verification token lookup failed:');
+    tokenLookupFailed = true;
+  }
+
+  try {
+    const marker = await serverRead(
+      firestoreDb.collection('email_verified_users').doc(uid).get({ source: 'server' }),
+      1200
+    );
+    if (marker.exists && marker.data()?.verified) return true;
+  } catch (error) {
+    noteLookupFailure(error, 'Email verification marker lookup failed:');
+  }
+
+  // If the authoritative query itself failed, the connection is cold. Do not
+  // stack another slow read; the caller will ask the user to retry shortly
+  // instead of sending a duplicate verification email.
+  if (tokenLookupFailed) {
+    lastEmailVerificationLookupFailed = true;
     return false;
   }
+
+  // Retry once so a token that is still being committed is not missed.
+  await new Promise(resolve => setTimeout(resolve, 700));
+  try {
+    const tokens = await serverRead(
+      firestoreDb.collection('email_verifications')
+        .where('user_id', '==', uid)
+        .get({ source: 'server' }),
+      1800
+    );
+    if (hasUsed(tokens)) return true;
+  } catch (error) {
+    noteLookupFailure(error, 'Email verification retry failed:');
+    lastEmailVerificationLookupFailed = true;
+  }
+
+  return false;
 }
 
 // 3. Real Email or Username Login
@@ -363,6 +446,15 @@ async function signInWithEmailOrUsername(identifier, password) {
 
     const userCredential = await firebaseAuth.signInWithEmailAndPassword(emailToUse, password);
     const user = userCredential.user;
+
+    // Refresh the auth record so a link verified in another tab or device is
+    // seen immediately instead of being reported as still unverified.
+    try {
+      await user.reload();
+    } catch (reloadError) {
+      console.warn('Could not refresh email verification state:', reloadError.message);
+    }
+
     const tokenResult = await user.getIdTokenResult();
     window.firebaseAdminClaim = tokenResult.claims.admin === true;
 
@@ -375,7 +467,32 @@ async function signInWithEmailOrUsername(identifier, password) {
       emailConfirmed = await hasUsedEmailVerificationToken(user.uid);
     }
 
+    if (emailConfirmed) {
+      try {
+        localStorage.setItem(`marbslf_email_verified_${user.uid}`, '1');
+      } catch (e) { /* storage unavailable */ }
+      if (firestoreDb) {
+        firestoreDb.collection('email_verified_users').doc(user.uid).set({
+          user_id: user.uid,
+          email: user.email || emailToUse,
+          verified: true,
+          verified_at: new Date().toISOString()
+        }, { merge: true }).catch(() => {});
+      }
+    }
+
     if (!window.firebaseAdminClaim && isPasswordAccount && !emailConfirmed) {
+      // If Firestore did not answer in time, the account may already be
+      // verified. Do not send another link and restart the loop.
+      if (lastEmailVerificationLookupFailed) {
+        await firebaseAuth.signOut();
+        const pending = new Error('EMAIL_NOT_VERIFIED');
+        pending.email = emailToUse;
+        pending.emailSent = false;
+        pending.emailPending = true;
+        throw pending;
+      }
+
       // Generate a new custom verification token for unverified accounts
       const verificationToken = 'VER-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
       const verificationData = {
@@ -712,6 +829,8 @@ if (firebaseAuth) {
 window.firebaseAuth = firebaseAuth;
 window.firestoreDb = firestoreDb;
 window.getAppBaseUrl = getAppBaseUrl;
+window.hasUsedEmailVerificationToken = hasUsedEmailVerificationToken;
+window.emailVerificationLookupFailed = () => lastEmailVerificationLookupFailed;
 window.signInWithGoogle = signInWithGoogle;
 window.signUpWithEmailPassword = signUpWithEmailPassword;
 window.signInWithEmailOrUsername = signInWithEmailOrUsername;
