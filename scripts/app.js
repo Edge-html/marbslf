@@ -447,8 +447,9 @@
     const customToken = params.get('verifyEmail'); // Our custom token format
 
     if (verified === 'true' || (oobCode && mode === 'verifyEmail') || customToken) {
-      // Clean URL
-      window.history.replaceState({}, document.title, window.location.pathname);
+      // Clean the query string but keep the hash route so the app does not
+      // jump back to the landing page after a verification redirect.
+      window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
 
       // Handle custom token verification
       if (customToken) {
@@ -4442,13 +4443,13 @@ if (window.firebaseAdminClaim) {
             if (err.emailSent) {
               showNotificationModal({
                 title: 'Email Not Verified',
-                message: `We sent a verification email to <strong>${err.email}</strong>. Please check your inbox and click the link to verify your email, then sign in again.`,
+                message: `We sent a new verification email to <strong>${err.email}</strong>. Check your inbox and spam folder, click the link, then sign in again.`,
                 btnText: 'Understood'
               });
             } else {
               showNotificationModal({
                 title: 'Email Not Verified',
-                message: `Your email <strong>${err.email}</strong> is not verified yet. Email error: ${err.emailError || 'Unknown error'}. Please check EmailJS configuration.`,
+                message: `Your email <strong>${err.email}</strong> is not verified yet, and we could not send the email automatically. Use this link to verify: ${err.verificationLink || '(link unavailable)'}`,
                 btnText: 'Understood'
               });
             }
@@ -4511,13 +4512,13 @@ if (window.firebaseAdminClaim) {
               if (res.verificationEmailSent) {
                 showNotificationModal({
                   title: 'Check your email!',
-                  message: `We sent a verification email to <strong>${email}</strong>. Please check your inbox and click the link to verify your account.`,
+                  message: `We sent a verification email to <strong>${email}</strong>. Check your inbox and spam folder, then click the link to verify your account.`,
                   btnText: 'Understood'
                 });
               } else {
                 showNotificationModal({
                   title: 'Verify your email',
-                  message: `Your account was created, but the verification email to <strong>${email}</strong> could not be sent right now. Copy this link into your browser to verify: ${res.verificationLink || '(link unavailable)'}`,
+                  message: `Your account was created, but the verification email to <strong>${email}</strong> could not be sent automatically. Copy this link into your browser to verify: ${res.verificationLink || '(link unavailable)'}`,
                   btnText: 'Understood'
                 });
               }
@@ -4766,13 +4767,13 @@ if (window.firebaseAdminClaim) {
             if (err.emailSent) {
               showNotificationModal({
                 title: 'Email Not Verified',
-                message: `We sent a verification email to <strong>${err.email}</strong>. Please check your inbox and click the link to verify your email, then sign in again.`,
+                message: `We sent a new verification email to <strong>${err.email}</strong>. Check your inbox and spam folder, click the link, then sign in again.`,
                 btnText: 'Understood'
               });
             } else {
               showNotificationModal({
                 title: 'Email Not Verified',
-                message: `Your email <strong>${err.email}</strong> is not verified yet. Email error: ${err.emailError || 'Unknown error'}. Please check EmailJS configuration.`,
+                message: `Your email <strong>${err.email}</strong> is not verified yet, and we could not send the email automatically. Use this link to verify: ${err.verificationLink || '(link unavailable)'}`,
                 btnText: 'Understood'
               });
             }
@@ -4833,13 +4834,13 @@ if (window.firebaseAdminClaim) {
               if (res.verificationEmailSent) {
                 showNotificationModal({
                   title: 'Check your email!',
-                  message: `We sent a verification email to <strong>${email}</strong>. Please check your inbox and click the link to verify your account.`,
+                  message: `We sent a verification email to <strong>${email}</strong>. Check your inbox and spam folder, then click the link to verify your account.`,
                   btnText: 'Understood'
                 });
               } else {
                 showNotificationModal({
                   title: 'Verify your email',
-                  message: `Your account was created, but the verification email to <strong>${email}</strong> could not be sent right now. Copy this link into your browser to verify: ${res.verificationLink || '(link unavailable)'}`,
+                  message: `Your account was created, but the verification email to <strong>${email}</strong> could not be sent automatically. Copy this link into your browser to verify: ${res.verificationLink || '(link unavailable)'}`,
                   btnText: 'Understood'
                 });
               }

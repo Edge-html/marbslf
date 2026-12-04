@@ -1,4 +1,16 @@
 <!DOCTYPE html>
+<!--
+  EmailJS dashboard setup (required):
+    To Email   -> {{to_email}}
+    From Name  -> {{from_name}}
+    Reply To   -> {{reply_to}}
+    Subject    -> Verify your MarbsLF email
+
+  The app sends these variables: to_email, to_name, user_name, from_name,
+  reply_to, email, verification_link, and link. If "To Email" is a fixed
+  address instead of {{to_email}}, EmailJS returns
+  "422 The recipients address is corrupted" and no citizen receives the link.
+-->
 <html>
 <head>
   <meta charset="utf-8">

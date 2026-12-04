@@ -76,7 +76,59 @@ async function sendVerificationEmail(email, verificationLink, userName) {
     return { success: true, response };
   } catch (error) {
     console.error('EmailJS error:', error);
-    return { success: false, error: error.text || error.message || 'Email send failed' };
+    if (Number(error?.status) === 422) {
+      console.error(
+        'EmailJS rejected the recipient address. In the EmailJS dashboard, open the template ' +
+        `(${EMAILJS_TEMPLATE_ID}) and set the "To Email" field to {{to_email}} exactly.`
+      );
+    }
+    return {
+      success: false,
+      status: error?.status,
+      error: error.text || error.message || 'Email send failed'
+    };
+  }
+}
+
+// The app can be hosted at the domain root or in a subfolder (GitHub Pages,
+// for example). Links must point at the folder that actually contains
+// index.html, otherwise /?verifyEmail=... drops the subfolder.
+function getAppBaseUrl() {
+  if (typeof window === 'undefined' || !window.location) return '';
+  const { origin, pathname } = window.location;
+  if (!origin || origin === 'null') return '';
+  const directory = String(pathname || '/').replace(/[^/]*$/, '');
+  return origin + (directory || '/');
+}
+
+// Firebase can send the verification email itself. It is used as a fallback
+// when EmailJS is unavailable or its template is misconfigured, so a citizen
+// is never stranded without a way to confirm their mailbox.
+async function sendFirebaseVerificationEmail(user) {
+  if (!user || typeof user.sendEmailVerification !== 'function') {
+    return { success: false, error: 'Firebase user unavailable' };
+  }
+  const base = getAppBaseUrl();
+  const actionCodeSettings = base
+    ? { url: `${base}?verified=true`, handleCodeInApp: false }
+    : undefined;
+
+  try {
+    await user.sendEmailVerification(actionCodeSettings);
+    return { success: true, provider: 'firebase' };
+  } catch (error) {
+    // A deployment domain that is not on Firebase's authorized list throws
+    // auth/unauthorized-continue-uri. Retrying without a continue URL still
+    // delivers a working verification email.
+    if (actionCodeSettings && error?.code === 'auth/unauthorized-continue-uri') {
+      try {
+        await user.sendEmailVerification();
+        return { success: true, provider: 'firebase-default' };
+      } catch (retryError) {
+        return { success: false, error: retryError?.message || String(retryError) };
+      }
+    }
+    return { success: false, error: error?.message || String(error) };
   }
 }
 
@@ -205,32 +257,40 @@ async function signUpWithEmailPassword({ email, password, firstName, middleName,
     }
 
     // Build verification link pointing to THIS app (not firebaseapp.com)
-    const verificationLink = `${window.location.origin}/?verifyEmail=${verificationToken}`;
+    const verificationLink = `${getAppBaseUrl()}?verifyEmail=${verificationToken}`;
 
-    // Send verification email via EmailJS
+    // Try the branded EmailJS message first, then fall back to Firebase's own
+    // verification email so a broken template never blocks registration.
     const emailResult = await sendVerificationEmail(email, verificationLink, `${firstName} ${lastName}`);
-    
-    if (!emailResult.success) {
-      console.warn('Email sending failed:', emailResult.error);
-      // Still return success but with a flag that email failed
+    const firebaseEmailResult = emailResult.success
+      ? { success: false, provider: null }
+      : await sendFirebaseVerificationEmail(user);
+    const emailSent = Boolean(emailResult.success || firebaseEmailResult.success);
+    const emailError = emailSent
+      ? null
+      : (emailResult.error || firebaseEmailResult.error || 'Email delivery failed');
+
+    if (!emailSent) {
+      console.warn('Verification email delivery failed:', emailError);
       await firebaseAuth.signOut();
-      return { 
-        user: { id: user.uid, email: user.email }, 
-        profile, 
-        verificationRequired: true, 
+      return {
+        user: { id: user.uid, email: user.email },
+        profile,
+        verificationRequired: true,
         verificationEmailSent: false,
         verificationLink: verificationLink,
         verificationToken: verificationToken,
-        emailError: emailResult.error
+        emailError
       };
     }
 
     await firebaseAuth.signOut();
-    return { 
-      user: { id: user.uid, email: user.email }, 
-      profile, 
-      verificationRequired: true, 
+    return {
+      user: { id: user.uid, email: user.email },
+      profile,
+      verificationRequired: true,
       verificationEmailSent: true,
+      verificationProvider: emailResult.success ? 'emailjs' : firebaseEmailResult.provider,
       verificationLink: verificationLink,
       verificationToken: verificationToken
     };
@@ -340,10 +400,14 @@ async function signInWithEmailOrUsername(identifier, password) {
         window.marbsDB.save();
       }
 
-      const verificationLink = `${window.location.origin}/?verifyEmail=${verificationToken}`;
+      const verificationLink = `${getAppBaseUrl()}?verifyEmail=${verificationToken}`;
       
-      // Send verification email via EmailJS
+      // Branded EmailJS first, Firebase's own email as a fallback.
       const emailResult = await sendVerificationEmail(emailToUse, verificationLink, user.displayName || 'Citizen');
+      const firebaseEmailResult = emailResult.success
+        ? { success: false, provider: null }
+        : await sendFirebaseVerificationEmail(user);
+      const emailSent = Boolean(emailResult.success || firebaseEmailResult.success);
       
       await firebaseAuth.signOut();
       
@@ -351,8 +415,11 @@ async function signInWithEmailOrUsername(identifier, password) {
       const error = new Error('EMAIL_NOT_VERIFIED');
       error.verificationLink = verificationLink;
       error.email = emailToUse;
-      error.emailSent = emailResult.success;
-      error.emailError = emailResult.error;
+      error.emailSent = emailSent;
+      error.emailProvider = emailResult.success ? 'emailjs' : firebaseEmailResult.provider;
+      error.emailError = emailSent
+        ? null
+        : (emailResult.error || firebaseEmailResult.error || 'Email delivery failed');
       throw error;
     }
 
@@ -490,6 +557,24 @@ async function syncFirebaseUserProfile(user) {
     existingLocalUser = window.marbsDB.data.users.find(u => u.user_id === user.uid || u.email === user.email);
   }
 
+  // Email confirmation can come from Firebase itself or from a used custom
+  // EmailJS token. Persist it on the profile so the posting gate sees the same
+  // answer after a refresh.
+  let emailConfirmed = Boolean(user.emailVerified);
+  if (!emailConfirmed) {
+    const isPasswordAccount = Array.isArray(user.providerData)
+      && user.providerData.some(provider => provider.providerId === 'password');
+    if (isPasswordAccount) {
+      emailConfirmed = await hasUsedEmailVerificationToken(user.uid);
+    }
+  }
+  if (!emailConfirmed) {
+    emailConfirmed = Boolean(
+      (existingLocalUser && existingLocalUser.email_verified) ||
+      (profile && profile.email_verified)
+    );
+  }
+
   // Verification is only ever promoted by an administrator-approved record or
   // by the profile Firestore already holds. A stale local "VERIFIED" flag on
   // its own is not evidence and must not bypass the gate.
@@ -532,6 +617,7 @@ async function syncFirebaseUserProfile(user) {
     city: (profile && profile.city) || (existingLocalUser && existingLocalUser.city) || 'Koronadal City',
     account_status: 'ACTIVE',
     verification_status: finalVerStatus,
+    email_verified: Boolean(emailConfirmed),
     points_balance: (profile && profile.points_balance !== undefined) ? profile.points_balance : (existingLocalUser ? existingLocalUser.points_balance : 50),
     role: window.firebaseAdminClaim ? 'ADMIN' : ((profile && profile.role) || (existingLocalUser && existingLocalUser.role) || 'USER')
   };
@@ -625,6 +711,7 @@ if (firebaseAuth) {
 // Global Exports
 window.firebaseAuth = firebaseAuth;
 window.firestoreDb = firestoreDb;
+window.getAppBaseUrl = getAppBaseUrl;
 window.signInWithGoogle = signInWithGoogle;
 window.signUpWithEmailPassword = signUpWithEmailPassword;
 window.signInWithEmailOrUsername = signInWithEmailOrUsername;
