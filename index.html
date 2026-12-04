@@ -16,7 +16,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,500&display=swap" rel="stylesheet">
   
   <!-- Main Stylesheet -->
-  <link rel="stylesheet" href="styles/main.css?v=63">
+  <link rel="stylesheet" href="styles/main.css?v=64">
   <link rel="stylesheet" href="styles/ux-polish.css?v=2">
 </head>
 <body>
@@ -1742,7 +1742,7 @@
                 <span id="lostPhotoCountBadge" style="font-size: 11px; font-weight: 700; color: var(--primary-dark); display: none;">0 Photos Selected</span>
               </div>
               <p style="font-size: 11px; color: var(--text-muted); margin: 0 0 8px;">No photo? That is fine. A clear description can still bring the item home.</p>
-              <div style="display: flex; gap: 10px; margin-bottom: 8px;">
+              <div class="photo-action-row">
                 <button type="button" class="btn btn-outline" id="lostUploadFileBtn" style="flex: 1; padding: 9px; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                   Upload Photos from Device
@@ -1886,7 +1886,7 @@
             <div class="form-group full-width">
               <label class="form-label">Item Photo (Optional)</label>
               <p style="font-size: 11px; color: var(--text-muted); margin: 0 0 8px;">No photo? That is fine. A clear description can still help the owner recognise the item.</p>
-              <div style="display: flex; gap: 10px; margin-bottom: 8px;">
+              <div class="photo-action-row">
                 <button type="button" class="btn btn-outline" id="foundUploadFileBtn" style="flex: 1; padding: 9px; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                   Upload from Device
@@ -2508,7 +2508,7 @@
           <div class="form-group">
             <label class="form-label">ID Document Photo *</label>
             <p style="font-size: 11px; color: var(--text-muted); margin: 0 0 8px;">Use a real, clear photo of your ID. You may upload it from your device or capture it with a camera.</p>
-            <div style="display: flex; gap: 10px; margin-bottom: 8px;">
+            <div class="photo-action-row">
               <button type="button" class="btn btn-outline" id="verifyIdUploadBtn" style="flex: 1; padding: 9px; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                 Upload ID from Device
@@ -2536,7 +2536,7 @@
           <div class="form-group">
             <label class="form-label">Selfie for Manual ID Photo Comparison *</label>
             <p style="font-size: 11px; color: var(--text-muted); margin: 0 0 8px;">A live camera selfie is preferred. If your device has no camera, you may upload a clear selfie instead; an administrator still reviews it by hand.</p>
-            <div style="display: flex; gap: 10px; margin-bottom: 8px;">
+            <div class="photo-action-row">
               <button type="button" class="btn btn-outline" id="verifySelfieUploadBtn" style="flex: 1; padding: 9px; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                 Upload Selfie
@@ -3005,11 +3005,11 @@
   <!-- EmailJS for sending verification emails (client-side, no backend needed) -->
   <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
 
-  <script src="scripts/firebaseClient.js?v=29"></script>
+  <script src="scripts/firebaseClient.js?v=30"></script>
 
   <!-- Application Scripts -->
   <script src="scripts/data.js?v=38"></script>
   <script src="scripts/camera.js?v=19"></script>
-  <script src="scripts/app.js?v=66"></script>
+  <script src="scripts/app.js?v=67"></script>
 </body>
 </html>

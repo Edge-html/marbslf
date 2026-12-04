@@ -240,6 +240,30 @@ async function signUpWithEmailPassword({ email, password, firstName, middleName,
   }
 }
 
+// The app sends its own verification links (EmailJS + a Firestore token) so it
+// does not depend on Firebase Hosting. Firebase Auth never flips
+// `emailVerified` for that flow, so a used token is the authoritative proof.
+async function hasUsedEmailVerificationToken(uid) {
+  if (!uid) return false;
+  const localTokens = window.marbsDB?.data?.email_verifications || [];
+  if (localTokens.some(t => t && t.user_id === uid && t.used)) return true;
+  if (!firestoreDb) return false;
+  try {
+    const snap = await firestoreDb.collection('email_verifications')
+      .where('user_id', '==', uid)
+      .get();
+    let used = false;
+    snap.forEach(doc => {
+      const data = doc.data();
+      if (data && data.used) used = true;
+    });
+    return used;
+  } catch (error) {
+    console.warn('Email verification lookup failed:', error.message);
+    return false;
+  }
+}
+
 // 3. Real Email or Username Login
 async function signInWithEmailOrUsername(identifier, password) {
   const cleanIdentifier = String(identifier || '').trim();
@@ -285,7 +309,13 @@ async function signInWithEmailOrUsername(identifier, password) {
     // Trusted Firebase admins must be able to access the moderation portal even
     // when their legacy/admin mailbox cannot receive email. This exception is
     // based only on the server-issued custom claim, never a local profile role.
-    if (!window.firebaseAdminClaim && user.providerData.some(provider => provider.providerId === 'password') && !user.emailVerified) {
+    const isPasswordAccount = user.providerData.some(provider => provider.providerId === 'password');
+    let emailConfirmed = user.emailVerified;
+    if (!emailConfirmed && !window.firebaseAdminClaim && isPasswordAccount) {
+      emailConfirmed = await hasUsedEmailVerificationToken(user.uid);
+    }
+
+    if (!window.firebaseAdminClaim && isPasswordAccount && !emailConfirmed) {
       // Generate a new custom verification token for unverified accounts
       const verificationToken = 'VER-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
       const verificationData = {
@@ -359,6 +389,10 @@ async function signInWithEmailOrUsername(identifier, password) {
         verification_status: 'UNVERIFIED',
         points_balance: 50
       };
+    }
+
+    if (emailConfirmed && !profile.email_verified) {
+      profile.email_verified = true;
     }
 
     return { user: { id: user.uid, email: user.email }, profile: { ...profile, user_id: user.uid, role: window.firebaseAdminClaim ? 'ADMIN' : (profile.role || 'USER') } };

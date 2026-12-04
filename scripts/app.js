@@ -506,7 +506,7 @@
       
       // Check expiration
       if (new Date(verificationData.expires_at) < new Date()) {
-        showToast('Verification link expired. Please register again.');
+        showToast('That verification link expired. Sign in with your email to receive a fresh link.');
         return;
       }
       
@@ -540,25 +540,14 @@
         }
       }
       
-      // Update user's verification status
+      // Email confirmation is separate from identity verification. Mark only
+      // the mailbox here; posting and claiming still require a reviewed ID.
       const userId = verificationData.user_id;
       if (window.marbsDB?.data?.users) {
         const user = window.marbsDB.data.users.find(u => u.user_id === userId);
         if (user) {
-          user.verification_status = 'VERIFIED';
-          user.public_alias = buildPublicAlias(user, 'VERIFIED');
+          user.email_verified = true;
           window.marbsDB.save();
-        }
-      }
-      
-      if (firestoreDb) {
-        try {
-          await firestoreDb.collection('users').doc(userId).update({
-            verification_status: 'VERIFIED',
-            public_alias: buildPublicAlias({ user_id: userId }, 'VERIFIED')
-          });
-        } catch (e) {
-          console.warn('Firestore user update failed:', e);
         }
       }
       
@@ -2205,7 +2194,7 @@
     const authUser = window.firebaseAuth && window.firebaseAuth.currentUser;
     if (authUser && authUser.uid === user.user_id &&
         authUser.providerData.some(provider => provider.providerId === 'password') &&
-        !authUser.emailVerified && !window.firebaseAdminClaim) {
+        !authUser.emailVerified && !user.email_verified && !window.firebaseAdminClaim) {
       showNotificationModal({
         title: 'Confirm your email first',
         message: 'Open the confirmation link we emailed you, then sign in again. You can browse the feed while you wait, but posting and claiming stay locked until your email and ID are verified.',
@@ -2214,18 +2203,18 @@
       return false;
     }
 
-    // Self-healing check: an approved ID record for this exact account.
-    if (user.verification_status === 'VERIFIED') {
-      // Check if verification is expired (older than 1 year)
-      const approvedVer = window.marbsDB?.data?.id_verifications?.find(v => {
-        if (v.status !== 'VERIFIED') return false;
-        return Boolean(v.user_id) && (v.user_id === user.user_id || v.user_id === user.email);
-      });
-      
-      if (approvedVer && approvedVer.reviewed_at) {
+    // An approved ID record for this exact account is the only proof. A stale
+    // VERIFIED label on the profile is never trusted on its own.
+    const approvedVer = (window.marbsDB?.data?.id_verifications || []).find(v =>
+      v.status === 'VERIFIED' && Boolean(v.user_id) &&
+      (v.user_id === user.user_id || v.user_id === user.email)
+    );
+
+    if (approvedVer) {
+      // Verification older than one year must be renewed.
+      if (approvedVer.reviewed_at) {
         const daysSinceReview = (Date.now() - new Date(approvedVer.reviewed_at).getTime()) / (1000 * 60 * 60 * 24);
         if (daysSinceReview > 365) {
-          // Verification expired - treat as unverified
           showNotificationModal({
             title: 'Verification Expired',
             message: 'Your identity verification is more than 1 year old. Please submit a new ID verification to continue posting and claiming.',
@@ -2237,21 +2226,25 @@
           return false;
         }
       }
-      return true;
-    }
-
-    if (window.marbsDB && Array.isArray(window.marbsDB.data.id_verifications)) {
-      const approvedVer = window.marbsDB.data.id_verifications.find(v => {
-        if (v.status !== 'VERIFIED') return false;
-        return Boolean(v.user_id) && (v.user_id === user.user_id || v.user_id === user.email);
-      });
-
-      if (approvedVer) {
+      if (user.verification_status !== 'VERIFIED') {
         user.verification_status = 'VERIFIED';
         user.public_alias = buildPublicAlias(user, 'VERIFIED');
         window.marbsDB.save();
-        return true;
       }
+      return true;
+    }
+
+    // Repair a profile that was marked verified without a matching record.
+    if (user.verification_status === 'VERIFIED') {
+      const hasPending = (window.marbsDB?.data?.id_verifications || []).some(v =>
+        v.status === 'PENDING' && Boolean(v.user_id) &&
+        (v.user_id === user.user_id || v.user_id === user.email)
+      );
+      user.verification_status = hasPending ? 'PENDING' : 'UNVERIFIED';
+      user.public_alias = buildPublicAlias(user, user.verification_status);
+      window.marbsDB.save();
+      renderUserPill();
+      renderUserDashboard();
     }
 
     // If still not verified, show friendly guidance modal
@@ -4523,8 +4516,8 @@ if (window.firebaseAdminClaim) {
                 });
               } else {
                 showNotificationModal({
-                  title: 'Registration Failed',
-                  message: `We could not send the verification email to <strong>${email}</strong>. Please try again later or contact support.`,
+                  title: 'Verify your email',
+                  message: `Your account was created, but the verification email to <strong>${email}</strong> could not be sent right now. Copy this link into your browser to verify: ${res.verificationLink || '(link unavailable)'}`,
                   btnText: 'Understood'
                 });
               }
@@ -4587,7 +4580,7 @@ if (window.firebaseAdminClaim) {
 
           showNotificationModal({
             title: 'Account Created Successfully!',
-            message: `Welcome to MarbsLF, ${firstName}! Your account has been registered with Supabase. Please complete your ID verification to earn your verified badge.`,
+            message: `Welcome to MarbsLF, ${firstName}! Your account is ready. Please confirm your email, then complete your ID verification to earn your verified badge.`,
             btnText: 'Verify Identity Now',
             onAction: openIdVerificationModal
           });
@@ -4845,8 +4838,8 @@ if (window.firebaseAdminClaim) {
                 });
               } else {
                 showNotificationModal({
-                  title: 'Registration Failed',
-                  message: `We could not send the verification email to <strong>${email}</strong>. Please try again later or contact support.`,
+                  title: 'Verify your email',
+                  message: `Your account was created, but the verification email to <strong>${email}</strong> could not be sent right now. Copy this link into your browser to verify: ${res.verificationLink || '(link unavailable)'}`,
                   btnText: 'Understood'
                 });
               }
@@ -5953,7 +5946,12 @@ if (window.firebaseAdminClaim) {
 
   function showNotificationModal({ title, message, btnText, onAction }) {
     $('#genericNoticeTitle').textContent = title;
-    $('#genericNoticeMessage').textContent = message;
+    // Messages are authored by the app and may contain <strong> or <br>.
+    // Escape everything first, then restore only those harmless tags so an
+    // email address or user-supplied value can never inject markup.
+    const safeMessage = escapeHtml(String(message || ''))
+      .replace(/&lt;(\/?)(strong|b|em|i|br)&gt;/gi, '<$1$2>');
+    $('#genericNoticeMessage').innerHTML = safeMessage;
     const actionBtn = $('#genericNoticeActionBtn');
     actionBtn.textContent = btnText || 'Okay';
 
@@ -5980,6 +5978,7 @@ if (window.firebaseAdminClaim) {
   window.$ = $;
   window.$$ = $$;
   window.showToast = showToast;
+  window.showNotificationModal = showNotificationModal;
   window.renderUserPill = renderUserPill;
   window.renderFeed = renderFeed;
   window.renderUserDashboard = renderUserDashboard;
