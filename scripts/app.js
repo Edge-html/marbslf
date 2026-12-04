@@ -2038,33 +2038,8 @@
 
     if ($('#verifyIdCameraTrigger')) $('#verifyIdCameraTrigger').addEventListener('click', openIdCamera);
     if ($('#verifyIdCameraBtn')) $('#verifyIdCameraBtn').addEventListener('click', openIdCamera);
-    if ($('#verifySelfieCameraTrigger')) $('#verifySelfieCameraTrigger').addEventListener('click', openSelfieCamera);
+if ($('#verifySelfieCameraTrigger')) $('#verifySelfieCameraTrigger').addEventListener('click', openSelfieCamera);
     if ($('#verifySelfieCameraBtn')) $('#verifySelfieCameraBtn').addEventListener('click', openSelfieCamera);
-
-    // Selfie upload fallback: some desktop devices have no working camera, and
-    // blocking them entirely would make verification impossible.
-    const selfieFileInput = $('#selfieFileInput');
-    const verifySelfieUploadBtn = $('#verifySelfieUploadBtn');
-    if (verifySelfieUploadBtn && selfieFileInput) {
-      verifySelfieUploadBtn.addEventListener('click', () => selfieFileInput.click());
-      selfieFileInput.addEventListener('change', async (e) => {
-        const file = e.target.files && e.target.files[0];
-        if (!file) return;
-        try {
-          const base64Data = await compressPostImage(file);
-          activeCameraContext = 'id_selfie';
-          handlePhotoCaptured({
-            image_data: base64Data,
-            image_hash: 'UPLOAD-' + Math.random().toString(36).substring(2, 10).toUpperCase(),
-            timestamp: new Date().toISOString()
-          });
-        } catch (error) {
-          alert(error.message || 'Could not process the selected selfie.');
-        } finally {
-          selfieFileInput.value = '';
-        }
-      });
-    }
 
     // ID File Upload option
     const idFileInput = $('#idFileInput');
@@ -2345,6 +2320,12 @@
       if (type === 'LOST') {
         restoreReportDraft('lost');
         $('#reportLostModal').classList.add('active');
+        
+        // Initialize Lost Location Map
+        if (!lostLocationMap && typeof L !== 'undefined') {
+          lostLocationMap = initLocationMap('lostLocationMap', 'lostLat', 'lostLon', 'lostBarangayFromMap', 'lostBarangay');
+        }
+        
         const brgy = $('#lostBarangay');
         if (brgy && !brgy.value) {
           brgy.value = canonicalBarangay(user.barangay || '');
@@ -2355,6 +2336,12 @@
       } else {
         restoreReportDraft('found');
         $('#reportFoundModal').classList.add('active');
+        
+        // Initialize Found Location Map
+        if (!foundLocationMap && typeof L !== 'undefined') {
+          foundLocationMap = initLocationMap('foundLocationMap', 'foundLat', 'foundLon', 'foundBarangayFromMap', 'foundBarangay');
+        }
+        
         const brgy = $('#foundBarangay');
         if (brgy && !brgy.value) {
           brgy.value = canonicalBarangay(user.barangay || '');
@@ -2503,6 +2490,115 @@
   };
 
   // Setup Form Submissions
+  // Leaflet map instances for interactive pinning
+  let lostLocationMap = null;
+  let foundLocationMap = null;
+  let lostMapMarker = null;
+  let foundMapMarker = null;
+
+  // Koronadal barangay coordinates for reverse geocoding
+  const KORONADAL_BARANGAY_COORDS = {
+    'Zone I': { lat: 6.5030, lng: 124.8465 },
+    'Zone II': { lat: 6.5015, lng: 124.8490 },
+    'Zone III': { lat: 6.4990, lng: 124.8470 },
+    'Zone IV': { lat: 6.4960, lng: 124.8450 },
+    'City Proper': { lat: 6.5025, lng: 124.8475 },
+    'General Paulino Santos': { lat: 6.5040, lng: 124.8510 },
+    'New Pangasinan': { lat: 6.5055, lng: 124.8420 },
+    'Mabini': { lat: 6.5080, lng: 124.8450 },
+    'Magsaysay': { lat: 6.5120, lng: 124.8480 },
+    'Carpenter Hill': { lat: 6.5090, lng: 124.8620 },
+    'Morales': { lat: 6.4930, lng: 124.8530 },
+    'San Isidro': { lat: 6.5000, lng: 124.8700 },
+    'Santa Cruz': { lat: 6.4880, lng: 124.8580 },
+    'Caloocan': { lat: 6.5080, lng: 124.8280 },
+    'San Jose': { lat: 6.4950, lng: 124.8420 },
+    'San Roque': { lat: 6.4900, lng: 124.8400 },
+    'Sarangani': { lat: 6.4850, lng: 124.8380 },
+    'Concepcion': { lat: 6.4980, lng: 124.8350 },
+    'Sto. Niño': { lat: 6.5050, lng: 124.8300 },
+    'Assumption': { lat: 6.5000, lng: 124.8250 },
+    'Esperanza': { lat: 6.4920, lng: 124.8280 },
+    'Mabuhay': { lat: 6.4880, lng: 124.8250 },
+    'Paraiso': { lat: 6.4840, lng: 124.8220 },
+    'San Vicente': { lat: 6.4800, lng: 124.8200 },
+    'Sinawal': { lat: 6.4760, lng: 124.8180 },
+    'Topland': { lat: 6.4720, lng: 124.8150 },
+    'Outside Koronadal City': { lat: 6.5020, lng: 124.8480 }
+  };
+
+  // Find nearest barangay from coordinates
+  function findNearestBarangay(lat, lng) {
+    let nearest = 'Zone II';
+    let minDist = Infinity;
+    for (const [name, coords] of Object.entries(KORONADAL_BARANGAY_COORDS)) {
+      const dist = Math.sqrt(Math.pow(lat - coords.lat, 2) + Math.pow(lng - coords.lng, 2));
+      if (dist < minDist) {
+        minDist = dist;
+        nearest = name;
+      }
+    }
+    return nearest;
+  }
+
+  // Initialize Leaflet map for a form
+  function initLocationMap(mapId, latInputId, lngInputId, barangayInputId, barangaySelectId) {
+    const mapContainer = document.getElementById(mapId);
+    if (!mapContainer || typeof L === 'undefined') return null;
+
+    // Default center: Koronadal City
+    const map = L.map(mapId, { zoomControl: true }).setView([6.5020, 124.8480], 13);
+    
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap contributors',
+      maxZoom: 18
+    }).addTo(map);
+
+    let marker = null;
+
+    map.on('click', (e) => {
+      const { lat, lng } = e.latlng;
+      
+      // Update marker
+      if (marker) {
+        marker.setLatLng([lat, lng]);
+      } else {
+        marker = L.marker([lat, lng], { draggable: true }).addTo(map);
+        marker.on('dragend', (e) => {
+          const { lat, lng } = e.target.getLatLng();
+          updateMapInputs(lat, lng);
+        });
+      }
+
+      updateMapInputs(lat, lng);
+    });
+
+    function updateMapInputs(lat, lng) {
+      const latInput = document.getElementById(latInputId);
+      const lngInput = document.getElementById(lngInputId);
+      const barangayInput = document.getElementById(barangayInputId);
+      const barangaySelect = document.getElementById(barangaySelectId);
+      
+      if (latInput) latInput.value = lat.toFixed(6);
+      if (lngInput) lngInput.value = lng.toFixed(6);
+      
+      // Find nearest barangay
+      const barangay = findNearestBarangay(lat, lng);
+      if (barangayInput) barangayInput.value = barangay;
+      if (barangaySelect) {
+        barangaySelect.value = barangay;
+        if (typeof barangaySelect._csSync === 'function') barangaySelect._csSync();
+      }
+      
+      // Update barangay display if exists
+      const barangayDisplay = document.getElementById(barangayInputId.replace('FromMap', 'Display'));
+      if (barangayDisplay) barangayDisplay.textContent = barangay;
+    }
+
+    return { map, marker };
+  }
+
+  // Setup Form Submissions
   const lostForm = $('#reportLostForm');
   if (lostForm) {
     lostForm.addEventListener('input', () => saveReportDraft('lost'));
@@ -2525,6 +2621,16 @@
       const serial = $('#lostSerial').value.trim();
       const location = $('#lostLocation').value.trim();
       const barangay = $('#lostBarangay').value || canonicalBarangay(user.barangay || '');
+      
+      // Use map coordinates if available
+      const mapLat = parseFloat($('#lostLat').value);
+      const mapLng = parseFloat($('#lostLon').value);
+      const mapBarangay = $('#lostBarangayFromMap').value;
+      
+      // If map pin was set, use it for precise coordinates
+      const privateLat = (!isNaN(mapLat) && !isNaN(mapLng)) ? mapLat : 6.5028;
+      const privateLng = (!isNaN(mapLat) && !isNaN(mapLng)) ? mapLng : 124.8468;
+      const privateBarangay = mapBarangay || barangay;
       if (!barangay) {
         showToast('Choose the barangay where the item was lost.');
         return;
@@ -2660,6 +2766,16 @@
       const brand = $('#foundBrand').value.trim();
       const location = $('#foundLocation').value.trim();
       const barangay = $('#foundBarangay').value || canonicalBarangay(user.barangay || '');
+      
+      // Use map coordinates if available
+      const mapLat = parseFloat($('#foundLat').value);
+      const mapLng = parseFloat($('#foundLon').value);
+      const mapBarangay = $('#foundBarangayFromMap').value;
+      
+      // If map pin was set, use it for precise coordinates
+      const privateLat = (!isNaN(mapLat) && !isNaN(mapLng)) ? mapLat : 6.5028;
+      const privateLng = (!isNaN(mapLat) && !isNaN(mapLng)) ? mapLng : 124.8468;
+      const privateBarangay = mapBarangay || barangay;
       if (!barangay) {
         showToast('Choose the barangay where the item was found.');
         return;

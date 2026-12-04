@@ -114,7 +114,11 @@ class MarbsCamera {
     } catch (err) {
       console.warn('Physical camera sensor notice:', err);
       if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
-        alert('Camera Permission Needed:\nPlease allow camera access in your browser so MarbsLF can capture the found item proof.');
+        const isSelfie = this.targetCategory === 'identity_selfie';
+        const message = isSelfie 
+          ? 'Camera permission is required for live selfie capture. Please enable camera access in your browser settings, then try again.'
+          : 'Camera Permission Needed:\nPlease allow camera access in your browser so MarbsLF can capture the proof photo.';
+        alert(message);
       }
       this.fallbackSimulatedStream(videoEl);
     }
