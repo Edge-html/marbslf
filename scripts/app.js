@@ -1464,6 +1464,7 @@
 
     // Arrows hide on the first/last slide of each carousel
     syncFeedCarouselArrows();
+    if (typeof window.refreshFindReportsMap === 'function') window.refreshFindReportsMap();
   }
 
   /**
@@ -1581,7 +1582,7 @@
 
   // 7. Interactive Koronadal Map Widget with Pins (Section 2, 7, 8, 15)
   function setupInteractiveMap() {
-    const mapIframe = $('#googleMapIframe');
+    const mapContainer = $('#findReportsMap');
     const resetBtn = $('#recenterMapBtn');
     const citySelector = $('#mapCitySelector');
 
@@ -1615,19 +1616,114 @@
       ].join('');
     }
 
-    function updateMapLocation(areaKey) {
-      if (!mapIframe) return;
+    let findReportsMap = null;
+    let findReportsLayer = null;
+    if (mapContainer && typeof L !== 'undefined') {
+      findReportsMap = L.map(mapContainer, {
+        zoomControl: true,
+        scrollWheelZoom: false
+      }).setView([6.5020, 124.8480], 13);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors',
+        maxZoom: 18
+      }).addTo(findReportsMap);
+      findReportsLayer = L.layerGroup().addTo(findReportsMap);
+      setTimeout(() => {
+        try { findReportsMap.invalidateSize(); } catch (e) { /* map not visible yet */ }
+      }, 250);
+    } else if (mapContainer) {
+      mapContainer.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;padding:20px;text-align:center;color:#5A5245;font-size:13px;">The map could not load. Check your connection and refresh the page.</div>';
+    }
+
+    function resolvePostCoordinates(post) {
+      const stored = post.public_coordinates || post.private_coordinates;
+      if (stored && Number.isFinite(Number(stored.lat)) && Number.isFinite(Number(stored.lng))) {
+        return [Number(stored.lat), Number(stored.lng)];
+      }
+      const brgy = post.barangay || canonicalBarangay(post.general_location || '');
+      const coords = KORONADAL_BARANGAY_COORDS[brgy] ||
+        KORONADAL_BARANGAY_COORDS[canonicalBarangay(brgy)];
+      if (coords) return [coords.lat, coords.lng];
+      return [6.5020, 124.8480];
+    }
+
+    // Deterministic jitter keeps pins from stacking when several reports share
+    // a barangay focal point.
+    function jitterFor(postId) {
+      const text = String(postId || '');
+      let hash = 0;
+      for (let i = 0; i < text.length; i++) {
+        hash = ((hash << 5) - hash) + text.charCodeAt(i);
+        hash = hash & hash;
+      }
+      const a = ((Math.abs(hash) % 1000) / 1000 - 0.5) * 0.006;
+      const b = ((Math.abs(hash >> 10) % 1000) / 1000 - 0.5) * 0.006;
+      return [a, b];
+    }
+
+    function refreshFindReportsMap() {
+      if (!findReportsMap || !findReportsLayer) return;
+      try { findReportsMap.invalidateSize(); } catch (e) { /* hidden map */ }
+      setTimeout(() => {
+        try { findReportsMap.invalidateSize(); } catch (e) { /* still hidden */ }
+      }, 250);
+      findReportsLayer.clearLayers();
+      const area = String(currentArea || 'ALL').toLowerCase();
+      const visiblePosts = (marbsDB.data.posts || []).filter(post => {
+        if (!post || !['APPROVED', 'RESOLVED'].includes(post.status)) return false;
+        if (area === 'all') return true;
+        const brgy = String(post.barangay || canonicalBarangay(post.general_location || '')).toLowerCase();
+        return brgy === area || (brgy && (brgy.includes(area) || area.includes(brgy)));
+      });
+
+      visiblePosts.forEach(post => {
+        const [baseLat, baseLng] = resolvePostCoordinates(post);
+        const [dLat, dLng] = jitterFor(post.post_id);
+        const isLost = post.post_type === 'LOST';
+        const color = isLost ? '#C0392B' : '#1E7A46';
+        const marker = L.circleMarker([baseLat + dLat, baseLng + dLng], {
+          radius: 8,
+          color: '#ffffff',
+          weight: 2,
+          fillColor: color,
+          fillOpacity: 0.95
+        });
+        const typeLabel = isLost ? 'Lost' : 'Found';
+        const safeId = String(post.post_id || '').replace(/'/g, "\\'");
+        const popup = `
+          <strong>${escapeHtml(post.item_name || 'Report')}</strong><br>
+          <span style="color:${color};font-weight:700;">${typeLabel}</span>
+          &middot; ${escapeHtml(post.barangay || 'Koronadal City')}<br>
+          <span style="color:#5A5245;">${escapeHtml(post.general_location || '')}</span><br>
+          <button type="button" onclick="window.marbsApp && window.marbsApp.openPostDetailModal('${safeId}')" style="margin-top:6px;padding:4px 10px;border:0;border-radius:6px;background:#F6B819;color:#0B0B0B;font-weight:700;cursor:pointer;">View report</button>
+        `;
+        marker.bindPopup(popup);
+        marker.addTo(findReportsLayer);
+      });
+    }
+
+    function zoneFor(areaKey) {
       const key = String(areaKey || 'ALL');
       const matchKey = Object.keys(koronadalZones).find(k => k.toLowerCase() === key.toLowerCase());
-      const zone = koronadalZones[key] || (matchKey ? koronadalZones[matchKey] : null) || koronadalZones['ALL'];
-      const minLon = (zone.lon - zone.delta).toFixed(4);
-      const minLat = (zone.lat - zone.delta * 0.7).toFixed(4);
-      const maxLon = (zone.lon + zone.delta).toFixed(4);
-      const maxLat = (zone.lat + zone.delta * 0.7).toFixed(4);
-      const markerLat = zone.lat.toFixed(4);
-      const markerLon = zone.lon.toFixed(4);
+      if (koronadalZones[key] || matchKey) {
+        return koronadalZones[key] || koronadalZones[matchKey];
+      }
+      const coords = KORONADAL_BARANGAY_COORDS[key] ||
+        KORONADAL_BARANGAY_COORDS[canonicalBarangay(key)];
+      if (coords) return { lat: coords.lat, lon: coords.lng, delta: 0.015 };
+      return koronadalZones['ALL'];
+    }
 
-      mapIframe.src = `https://www.openstreetmap.org/export/embed.html?bbox=${minLon}%2C${minLat}%2C${maxLon}%2C${maxLat}&layer=mapnik&marker=${markerLat}%2C${markerLon}`;
+    function updateMapLocation(areaKey) {
+      const zone = zoneFor(areaKey);
+      if (findReportsMap) {
+        const targetZoom = areaKey && areaKey !== 'ALL' ? 15 : 13;
+        findReportsMap.setView([zone.lat, zone.lon], targetZoom, { animate: true });
+        setTimeout(() => {
+          try { findReportsMap.invalidateSize(); } catch (e) { /* hidden map */ }
+        }, 120);
+      }
+      refreshFindReportsMap();
     }
 
     function applyAreaFilter(areaKey) {
@@ -1661,9 +1757,11 @@
       citySelector.addEventListener('change', () => applyAreaFilter(citySelector.value));
     }
 
-    // Expose map focal point update helper for area tags
+    // Expose map helpers for area tags and for post-sync refreshes.
     window.setMapLocation = updateMapLocation;
     window.setAreaFilter = applyAreaFilter;
+    window.refreshFindReportsMap = refreshFindReportsMap;
+    refreshFindReportsMap();
   }
 
   // 8. Public Item Detail Modal & Privacy Enforcement (Section 11, 33)
@@ -1894,6 +1992,8 @@
     $('#cameraSnapBtn').addEventListener('click', () => marbsCamera.snapPhoto());
     $('#cameraRetakeBtn').addEventListener('click', () => marbsCamera.retakePhoto());
     $('#cameraUseBtn').addEventListener('click', () => marbsCamera.usePhoto());
+    const cameraSwitchBtn = $('#cameraSwitchBtn');
+    if (cameraSwitchBtn) cameraSwitchBtn.addEventListener('click', () => marbsCamera.switchCamera());
 
     // Trigger buttons from Forms
     // Lost Item: supports multiple file uploads and/or camera additions
@@ -2541,6 +2641,25 @@ if ($('#verifySelfieCameraTrigger')) $('#verifySelfieCameraTrigger').addEventLis
     return nearest;
   }
 
+  // Public pins never contain the exact spot a citizen clicked. They are
+  // snapped to the barangay focal point (or rounded to roughly 1 km) so the
+  // Find Reports by Area map can show the report without leaking GPS.
+  function buildPublicCoordinates(lat, lng, barangay) {
+    const brgyKey = barangay || '';
+    const coords = KORONADAL_BARANGAY_COORDS[brgyKey] ||
+      KORONADAL_BARANGAY_COORDS[canonicalBarangay(brgyKey)];
+    if (coords) {
+      return { lat: coords.lat, lng: coords.lng, barangay: brgyKey };
+    }
+    const safeLat = Number.isFinite(Number(lat)) ? Number(lat) : 6.5020;
+    const safeLng = Number.isFinite(Number(lng)) ? Number(lng) : 124.8480;
+    return {
+      lat: Number(safeLat.toFixed(2)),
+      lng: Number(safeLng.toFixed(2)),
+      barangay: brgyKey
+    };
+  }
+
   // Initialize Leaflet map for a form
   function initLocationMap(mapId, latInputId, lngInputId, barangayInputId, barangaySelectId) {
     const mapContainer = document.getElementById(mapId);
@@ -2631,6 +2750,7 @@ if ($('#verifySelfieCameraTrigger')) $('#verifySelfieCameraTrigger').addEventLis
       const privateLat = (!isNaN(mapLat) && !isNaN(mapLng)) ? mapLat : 6.5028;
       const privateLng = (!isNaN(mapLat) && !isNaN(mapLng)) ? mapLng : 124.8468;
       const privateBarangay = mapBarangay || barangay;
+      const publicCoordinates = buildPublicCoordinates(privateLat, privateLng, barangay || privateBarangay);
       if (!barangay) {
         showToast('Choose the barangay where the item was lost.');
         return;
@@ -2662,7 +2782,7 @@ if ($('#verifySelfieCameraTrigger')) $('#verifySelfieCameraTrigger').addEventLis
         serial_number_private: serial,
         barangay: barangay,
         general_location: location,
-        private_coordinates: { lat: 6.5028, lng: 124.8468, address_notes: location },
+        public_coordinates: publicCoordinates,
         status: 'PENDING_REVIEW', // Moderation workflow: SUBMITTED -> PENDING REVIEW -> APPROVED
         reward_status: hasReward ? 'REWARD_OFFERED' : 'NO_REWARD',
         reward_offered: hasReward,
@@ -2776,6 +2896,7 @@ if ($('#verifySelfieCameraTrigger')) $('#verifySelfieCameraTrigger').addEventLis
       const privateLat = (!isNaN(mapLat) && !isNaN(mapLng)) ? mapLat : 6.5028;
       const privateLng = (!isNaN(mapLat) && !isNaN(mapLng)) ? mapLng : 124.8468;
       const privateBarangay = mapBarangay || barangay;
+      const publicCoordinates = buildPublicCoordinates(privateLat, privateLng, barangay || privateBarangay);
       if (!barangay) {
         showToast('Choose the barangay where the item was found.');
         return;
@@ -2805,7 +2926,7 @@ if ($('#verifySelfieCameraTrigger')) $('#verifySelfieCameraTrigger').addEventLis
         serial_number_private: '',
         barangay: barangay,
         general_location: location,
-        private_coordinates: { lat: 6.5028, lng: 124.8468, address_notes: location },
+        public_coordinates: publicCoordinates,
         status: 'PENDING_REVIEW', // Moderation workflow: SUBMITTED -> PENDING REVIEW -> APPROVED
         reward_status: 'NO_REWARD',
         reward_offered: false,
@@ -4419,11 +4540,21 @@ if ($('#verifySelfieCameraTrigger')) $('#verifySelfieCameraTrigger').addEventLis
           showToast('Read and tick both the Terms and Conditions and the Data Privacy Notice before submitting.');
           return;
         }
-        if (idPhotoForReview.image_data.length + selfieForReview.image_data.length > 850000) {
-          showToast('These images are too large to submit safely. Choose smaller photos and try again.');
+        // Firestore rules cap each image at 450000 characters and the pair at
+        // 850000, so reject oversized captures before they reach the server.
+        const idImageLength = idPhotoForReview.image_data.length;
+        const selfieImageLength = selfieForReview.image_data.length;
+        if (idImageLength >= 450000 || selfieImageLength >= 450000 || idImageLength + selfieImageLength >= 850000) {
+          showToast('Each photo must be under about 450 KB. Retake the photo or choose a smaller file and try again.');
           return;
         }
-if (window.firebaseAdminClaim) {
+        // The selfie is live-only: the rules require a camera-verified selfie.
+        const selfieIsLive = !String(selfieForReview.image_hash || '').startsWith('UPLOAD-');
+        if (!selfieIsLive) {
+          showToast('Your selfie must be captured live in this form. Tap “Take Live Selfie” and try again.');
+          return;
+        }
+        if (window.firebaseAdminClaim) {
           showToast('Administrator accounts do not submit citizen identity verifications.');
           return;
         }
@@ -4454,21 +4585,27 @@ if (window.firebaseAdminClaim) {
         if (submitButton) submitButton.disabled = true;
         const idType = $('#idTypeSelect').value;
         const legalName = $('#idLegalName').value.trim();
+        const fallbackLegalName = `${user.first_name || ''} ${user.last_name || ''}`.trim();
+        const fullLegalName = legalName.length >= 2 ? legalName : fallbackLegalName;
+        if (fullLegalName.length < 2) {
+          showToast('Enter your full legal name before submitting.');
+          if (submitButton) submitButton.disabled = false;
+          return;
+        }
 
+        // Keep this payload inside the exact key allow-list in
+        // firestore.rules. Extra fields cause a permission-denied rejection.
         const verification = {
           verification_id: marbsDB.createId('VER'),
           user_id: user.user_id,
-          full_legal_name: legalName || `${user.first_name} ${user.last_name}`,
+          full_legal_name: fullLegalName,
           id_type: idType,
           id_image: idPhotoForReview.image_data,
           selfie_image: selfieForReview.image_data,
           camera_verified: !String(idPhotoForReview.image_hash || '').startsWith('UPLOAD-'),
-          selfie_camera_verified: !String(selfieForReview.image_hash || '').startsWith('UPLOAD-'),
+          selfie_camera_verified: true,
           consented_to_visual_comparison: true,
-          consented_to_terms: true,
-          terms_version: 'ID-VERIFICATION-TERMS-2026-01',
           consented_at: new Date().toISOString(),
-          privacy_acknowledged_at: new Date().toISOString(),
           status: 'PENDING',
           submitted_at: new Date().toISOString(),
           reviewed_by: '',
@@ -4658,6 +4795,10 @@ if (window.firebaseAdminClaim) {
         }
         if (password !== confirmPassword) {
           alert('Passwords do not match. Please verify your password confirmation.');
+          return;
+        }
+        if (!$('#regTerms')?.checked) {
+          showToast('Tick the Terms and Conditions and Data Privacy Notice to create your account.');
           return;
         }
 
@@ -4989,7 +5130,10 @@ if (window.firebaseAdminClaim) {
           alert('Passwords do not match. Please verify your password confirmation.');
           return;
         }
-
+        if (!$('#lpRegTerms')?.checked) {
+          showToast('Tick the Terms and Conditions and Data Privacy Notice to create your account.');
+          return;
+        }
         const submitBtn = lpRegForm.querySelector('button[type="submit"]');
         const origText = submitBtn.innerHTML;
         submitBtn.innerHTML = '<span>Creating account...</span>';

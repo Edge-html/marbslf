@@ -13,6 +13,8 @@ class MarbsCamera {
     this.audioCtx = null;
     // True when no physical sensor is available and the preview is synthetic.
     this.isSimulated = false;
+    // 'environment' (back) for documents/items, 'user' (front) for selfies.
+    this.facingMode = 'environment';
   }
 
   // Play subtle shutter click via Web Audio API
@@ -57,6 +59,9 @@ class MarbsCamera {
     this.targetCategory = category;
     this.onPhotoAccepted = onCapture;
     this.capturedDataUrl = null;
+    // Selfie captures start on the front camera; documents/items start on the
+    // back camera. The switch button can flip this at any time.
+    this.facingMode = String(category).includes('selfie') ? 'user' : 'environment';
 
     const modal = document.getElementById('cameraModal');
     if (!modal) return;
@@ -79,8 +84,53 @@ class MarbsCamera {
     reviewControls.style.display = 'none';
     banner.textContent = '● LIVE MARBSLF CAMERA FEED (KORONADAL SECURE PROOF)';
     banner.className = 'camera-banner live';
+    this.updateSwitchButton();
 
     this.startVideoStream(video);
+  }
+
+  updateSwitchButton() {
+    const btn = document.getElementById('cameraSwitchBtn');
+    if (!btn) return;
+    const label = this.facingMode === 'user'
+      ? 'Switch to back camera'
+      : 'Switch to front camera';
+    btn.setAttribute('aria-label', label);
+    btn.setAttribute('title', label);
+  }
+
+  async switchCamera() {
+    this.facingMode = this.facingMode === 'user' ? 'environment' : 'user';
+    // Update the label immediately; restarting the stream can take a moment or
+    // wait on a permission prompt.
+    this.updateSwitchButton();
+    const video = document.getElementById('cameraVideo');
+    const previewImg = document.getElementById('cameraPreviewImg');
+    const liveControls = document.getElementById('cameraLiveControls');
+    const reviewControls = document.getElementById('cameraReviewControls');
+    const banner = document.getElementById('cameraStatusBanner');
+
+    this.capturedDataUrl = null;
+    if (previewImg) previewImg.style.display = 'none';
+    if (video) video.style.display = 'block';
+    if (liveControls) liveControls.style.display = 'flex';
+    if (reviewControls) reviewControls.style.display = 'none';
+    if (banner) {
+      banner.textContent = this.facingMode === 'user'
+        ? '● LIVE FRONT CAMERA — SELFIE MODE'
+        : '● LIVE BACK CAMERA — DOCUMENT / ITEM MODE';
+      banner.className = 'camera-banner live';
+    }
+
+    if (this.stream) {
+      this.stream.getTracks().forEach(track => track.stop());
+      this.stream = null;
+    }
+    if (video) {
+      video.srcObject = null;
+      await this.startVideoStream(video);
+    }
+    this.updateSwitchButton();
   }
 
   async startVideoStream(videoEl) {
@@ -88,13 +138,14 @@ class MarbsCamera {
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         let stream = null;
         try {
-          // On smartphones/tablets, try the environment (back) camera
+          // Prefer the currently selected camera. On phones the back camera is
+          // used for IDs/items and the front camera for selfies.
           stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+            video: { facingMode: { ideal: this.facingMode }, width: { ideal: 1280 }, height: { ideal: 720 } },
             audio: false
           });
         } catch (e1) {
-          // Try any available camera sensor (webcam, front camera)
+          // Try any available camera sensor (webcam, other camera)
           stream = await navigator.mediaDevices.getUserMedia({
             video: true,
             audio: false
@@ -106,6 +157,9 @@ class MarbsCamera {
           this.stream = stream;
           videoEl.srcObject = stream;
           videoEl.setAttribute('playsinline', 'true');
+          if (videoEl.classList) {
+            videoEl.classList.toggle('is-mirrored', this.facingMode === 'user');
+          }
           await videoEl.play();
           return;
         }
@@ -115,7 +169,7 @@ class MarbsCamera {
       console.warn('Physical camera sensor notice:', err);
       if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
         const isSelfie = this.targetCategory === 'identity_selfie';
-        const message = isSelfie 
+        const message = isSelfie
           ? 'Camera permission is required for live selfie capture. Please enable camera access in your browser settings, then try again.'
           : 'Camera Permission Needed:\nPlease allow camera access in your browser so MarbsLF can capture the proof photo.';
         alert(message);
@@ -193,7 +247,7 @@ class MarbsCamera {
 
   snapPhoto() {
     if (this.isSimulated && String(this.targetCategory).startsWith('identity')) {
-      alert('No working camera was detected. For identity documents, close this window and use the "Upload ID from Device" or "Upload Selfie" button so a real photo is reviewed.');
+      alert('No working camera was detected. For identity documents, close this window and use "Upload ID from Device". The selfie must be captured with a working camera.');
       return;
     }
     this.playShutterSound();
@@ -214,7 +268,7 @@ class MarbsCamera {
 
     const sourceWidth = video.videoWidth || 640;
     const sourceHeight = video.videoHeight || 480;
-    const captureScale = Math.min(1, 1280 / Math.max(sourceWidth, sourceHeight));
+    const captureScale = Math.min(1, 1100 / Math.max(sourceWidth, sourceHeight));
     canvas.width = Math.max(1, Math.round(sourceWidth * captureScale));
     canvas.height = Math.max(1, Math.round(sourceHeight * captureScale));
     const ctx = canvas.getContext('2d');
@@ -243,7 +297,21 @@ class MarbsCamera {
     ctx.font = '11px sans-serif';
     ctx.fillText(`${timeStr} | User: ${user.public_alias || user.user_id}`, 190, canvas.height - 22);
 
-    this.capturedDataUrl = canvas.toDataURL('image/jpeg', 0.74);
+    // Keep identity captures below the Firestore rule limits (450000 chars
+    // per image). Reduce JPEG quality first, then shrink the canvas if needed.
+    let quality = 0.72;
+    this.capturedDataUrl = canvas.toDataURL('image/jpeg', quality);
+    while (this.capturedDataUrl.length > 380000 && quality > 0.32) {
+      quality -= 0.08;
+      this.capturedDataUrl = canvas.toDataURL('image/jpeg', quality);
+    }
+    if (this.capturedDataUrl.length > 440000) {
+      const shrunk = document.createElement('canvas');
+      shrunk.width = Math.max(1, Math.round(canvas.width * 0.7));
+      shrunk.height = Math.max(1, Math.round(canvas.height * 0.7));
+      shrunk.getContext('2d').drawImage(canvas, 0, 0, shrunk.width, shrunk.height);
+      this.capturedDataUrl = shrunk.toDataURL('image/jpeg', 0.55);
+    }
 
     // Switch UI to Review Mode: RETAKE / USE PHOTO
     video.style.display = 'none';

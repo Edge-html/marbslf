@@ -16,7 +16,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,500&display=swap" rel="stylesheet">
   
   <!-- Main Stylesheet -->
-  <link rel="stylesheet" href="styles/main.css?v=65">
+  <link rel="stylesheet" href="styles/main.css?v=66">
   <link rel="stylesheet" href="styles/ux-polish.css?v=3">
 
   <!-- Leaflet for Interactive Map Pinning -->
@@ -586,6 +586,11 @@
                     </div>
                   </div>
 
+                  <label class="privacy-alert id-consent-row" for="lpRegTerms" style="display: flex; align-items: flex-start; gap: 8px; cursor: pointer; margin-bottom: 12px;">
+                    <input id="lpRegTerms" name="lpRegTerms" type="checkbox" required style="margin-top: 3px; flex: 0 0 auto;">
+                    <span>I have read and agree to the <a href="javascript:void(0)" onclick="event.preventDefault(); document.getElementById('termsNoticeModal').classList.add('active')">Terms and Conditions</a> and the <a href="javascript:void(0)" onclick="event.preventDefault(); document.getElementById('privacyNoticeModal').classList.add('active')">Data Privacy Notice</a>.</span>
+                  </label>
+
                   <button type="submit" class="lp-submit-btn">
                     <span>Create Citizen Account</span>
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
@@ -908,25 +913,16 @@
             <p class="map-purpose-note">Pick a barangay to see only the lost-and-found reports from that area. The map is a guide to the city, not live tracking of an item or a person.</p>
             
             <div class="map-widget-container" style="position: relative; height: 260px; border-radius: var(--radius-md); overflow: hidden; border: 1px solid var(--border); background: #FBFAF7;">
-              <iframe 
-                id="googleMapIframe"
-                src="https://www.openstreetmap.org/export/embed.html?bbox=124.8100%2C6.4750%2C124.8850%2C6.5300&amp;layer=mapnik&amp;marker=6.5020%2C124.8480"
-                width="100%" 
-                height="100%" 
-                style="border:0; display: block;" 
-                allowfullscreen="" 
-                loading="lazy" 
-                title="Koronadal City Interactive Map">
-              </iframe>
-              <div class="map-legend">
-                <div class="legend-item"><span class="legend-dot dot-safe"></span> Koronadal Hubs</div>
-                <div class="legend-item"><span class="legend-dot dot-lost"></span> Zones</div>
+              <div id="findReportsMap" style="position: absolute; inset: 0; z-index: 1;" role="application" aria-label="Map of approved lost and found reports in Koronadal City"></div>
+              <div class="map-legend" style="z-index: 800;">
+                <div class="legend-item"><span class="legend-dot dot-lost"></span> Lost reports</div>
+                <div class="legend-item"><span class="legend-dot dot-found"></span> Found reports</div>
                 <button type="button" id="recenterMapBtn" style="background: none; border: none; color: var(--primary-dark); font-size: 11px; font-weight: 700; cursor: pointer;">→ Reset</button>
               </div>
             </div>
             <p style="font-size: 11px; color: var(--text-muted); margin-top: 8px; display: flex; align-items: flex-start; gap: 6px;">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #5A5245; flex-shrink: 0; margin-top: 2px;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-              <span><em>What this map is for:</em> it helps you browse reports near a chosen barangay. It is not a live tracker and does not reveal where you are. Exact home addresses and GPS coordinates stay hidden to protect citizen privacy.</span>
+              <span><em>What this map is for:</em> it shows approved reports near the barangay you choose. Pins are approximate public areas, not live tracking, and never reveal an exact home address or GPS point.</span>
             </p>
           </div>
 
@@ -1630,10 +1626,14 @@
         </p>
 
         <!-- Live Controls -->
-        <div id="cameraLiveControls" class="camera-controls-bar">
+        <div id="cameraLiveControls" class="camera-controls-bar" style="justify-content: center; gap: 16px;">
+          <button id="cameraSwitchBtn" class="btn btn-outline" type="button" title="Switch front/back camera" aria-label="Switch camera" style="width: 46px; height: 46px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg>
+          </button>
           <button id="cameraSnapBtn" class="shutter-btn" title="Snap Photo">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
           </button>
+          <span aria-hidden="true" style="width: 46px; height: 46px; display: inline-block;"></span>
         </div>
 
         <!-- Review Controls (Retake / Use Photo per Section 9) -->
@@ -2579,7 +2579,7 @@
 
           <div class="id-terms-box" id="idVerificationTermsBox">
             <h4>Terms &amp; Data Privacy Notice for ID Verification</h4>
-            <p><strong>What we collect.</strong> Your full legal name, the ID type you select, a photo of your ID, and a selfie. A live camera selfie is preferred, but you may upload one when your device has no camera. We also record the submission time and whether each image came from a live camera or an upload.</p>
+            <p><strong>What we collect.</strong> Your full legal name, the ID type you select, a photo of your ID, and a live camera selfie. We also record the submission time and whether the ID photo came from a live camera or an upload.</p>
             <p><strong>Why we collect it.</strong> Only to confirm that you are a real person and to prevent fake accounts, fraudulent claims, and scams in the lost-and-found community.</p>
             <p><strong>How it is stored.</strong> The images are stored in our secured Firebase database as private verification records. They are not posted publicly and are not indexed by search engines.</p>
             <p><strong>Who can see it.</strong> Only authorized city administrators reviewing identity submissions. Public users never see your legal name, ID photo, or selfie. Your public profile shows an alias such as "Verified Citizen #A1B2C3".</p>
@@ -2766,6 +2766,11 @@
               </div>
             </div>
           </div>
+
+          <label class="privacy-alert id-consent-row" for="regTerms" style="display: flex; align-items: flex-start; gap: 8px; cursor: pointer; margin-top: 12px;">
+            <input id="regTerms" name="regTerms" type="checkbox" required style="margin-top: 3px; flex: 0 0 auto;">
+            <span>I have read and agree to the <a href="javascript:void(0)" onclick="event.preventDefault(); document.getElementById('termsNoticeModal').classList.add('active')">Terms and Conditions</a> and the <a href="javascript:void(0)" onclick="event.preventDefault(); document.getElementById('privacyNoticeModal').classList.add('active')">Data Privacy Notice</a>.</span>
+          </label>
         </div>
         <div class="modal-footer">
           <button type="button" id="switchToLoginBtn" class="btn btn-outline">Already Registered?</button>
@@ -3014,6 +3019,25 @@
     </div>
   </div>
 
+  <div class="modal-overlay" id="termsNoticeModal" role="dialog" aria-modal="true" aria-labelledby="termsNoticeTitle">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3 class="modal-title" id="termsNoticeTitle">MarbsLF Terms and Conditions</h3>
+        <button class="modal-close-btn" type="button" onclick="document.getElementById('termsNoticeModal').classList.remove('active')" aria-label="Close">×</button>
+      </div>
+      <div class="modal-body" style="font-size: 13px; line-height: 1.65;">
+        <p><strong>Use of the service.</strong> MarbsLF is a community lost-and-found service for Koronadal City. Use it honestly and only report items or pets you genuinely lost or found.</p>
+        <p><strong>Accurate information.</strong> Provide accurate descriptions and do not impersonate another person or claim an item you do not own. False claims may lead to account suspension.</p>
+        <p><strong>Privacy.</strong> Do not post phone numbers, exact home addresses, passwords, or other sensitive details in public descriptions. Your public posts use an alias.</p>
+        <p><strong>Safety.</strong> Meet in public, well-lit places such as the official safe pickup spots. MarbsLF does not guarantee that every item will be returned.</p>
+        <p><strong>Moderation.</strong> Administrators may review, approve, reject, or remove posts and may suspend accounts that break these terms.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" onclick="document.getElementById('termsNoticeModal').classList.remove('active')">Close</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Firebase Cloud SDK & Connector -->
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
@@ -3026,7 +3050,7 @@
 
   <!-- Application Scripts -->
   <script src="scripts/data.js?v=38"></script>
-  <script src="scripts/camera.js?v=19"></script>
-  <script src="scripts/app.js?v=72"></script>
+  <script src="scripts/camera.js?v=20"></script>
+  <script src="scripts/app.js?v=73"></script>
 </body>
 </html>
