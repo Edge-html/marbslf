@@ -343,3 +343,54 @@
     flex-wrap: nowrap !important;
   }
 }
+
+/* === Top Navbar Layout & Messages Button Polish === */
+.nav-container {
+  gap: 16px;
+}
+
+.nav-links-list {
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.nav-links-list::-webkit-scrollbar {
+  display: none;
+}
+
+.nav-links-list .nav-link-btn {
+  white-space: nowrap;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.nav-actions-box {
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.nav-messages-btn {
+  width: auto !important;
+  padding: 0 10px !important;
+  gap: 6px;
+  position: relative;
+}
+
+.nav-msg-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: inherit;
+}
+
+@media (max-width: 1200px) {
+  .nav-msg-label {
+    display: none;
+  }
+  .nav-messages-btn {
+    width: 36px !important;
+    padding: 0 !important;
+  }
+}
