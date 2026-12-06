@@ -348,9 +348,9 @@
 .nav-container {
   max-width: 100% !important;
   width: 100%;
-  padding-left: 20px !important;
-  padding-right: 20px !important;
-  gap: 16px;
+  padding-left: 12px !important;
+  padding-right: 12px !important;
+  gap: 10px;
 }
 
 .nav-links-list {
@@ -367,8 +367,8 @@
 
 .nav-links-list .nav-link-btn {
   white-space: nowrap;
-  padding: 6px 10px;
-  font-size: 13px;
+  padding: 6px 7px;
+  font-size: 12.5px;
 }
 
 .nav-actions-box {
@@ -389,7 +389,7 @@
   color: inherit;
 }
 
-@media (max-width: 1200px) {
+@media (max-width: 1380px) {
   .nav-msg-label {
     display: none;
   }
