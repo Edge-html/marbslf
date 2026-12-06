@@ -627,6 +627,7 @@
     setupMeetupAndReturnSystem();
     setupMessaging();
     setupPointsWallet();
+    setupUnifiedInbox();
     setupScamReporting();
     setupAdminPortal();
     setupInteractiveMap();
@@ -831,6 +832,19 @@
     if (navNotifBtn) {
       navNotifBtn.addEventListener('click', openNotificationsModal);
     }
+
+    const navMessagesBtn = $('#navMessagesBtn');
+    if (navMessagesBtn) {
+      navMessagesBtn.addEventListener('click', () => openUnifiedInboxModal());
+    }
+    const mobileMessagesBtn = $('#mobileMessagesBtn');
+    if (mobileMessagesBtn) {
+      mobileMessagesBtn.addEventListener('click', () => {
+        $('#mobileMenuToggle')?.classList.remove('active');
+        $('#sidebarNav')?.classList.remove('active');
+        openUnifiedInboxModal();
+      });
+    }
   }
 
   function setupPublicHistory() {
@@ -910,6 +924,8 @@
     const navNotifBtn = $('#navNotifBtn');
     if (navSearchBtn) navSearchBtn.style.display = isLanding ? 'none' : '';
     if (navNotifBtn) navNotifBtn.style.display = isLanding ? 'none' : '';
+    const navMessagesBtn = $('#navMessagesBtn');
+    if (navMessagesBtn) navMessagesBtn.style.display = isLanding ? 'none' : '';
 
     document.body.setAttribute('data-surface', surface);
 
@@ -2831,6 +2847,8 @@ if ($('#verifySelfieCameraTrigger')) $('#verifySelfieCameraTrigger').addEventLis
       runMatchingEngineForPost(post);
 
       $('#reportLostModal').classList.remove('active');
+      marbsDB.addNotification(newPost.user_id, 'Report Submitted for Review', `Your lost report "${newPost.item_name}" was submitted and is pending Admin review.`, 'POST');
+      updateNotificationBadges();
       lostForm.reset();
       window.clearReportDraft('lost');
       capturedPhotoPayload = null;
@@ -2974,6 +2992,8 @@ if ($('#verifySelfieCameraTrigger')) $('#verifySelfieCameraTrigger').addEventLis
       runMatchingEngineForPost(post);
 
       $('#reportFoundModal').classList.remove('active');
+      marbsDB.addNotification(newPost.user_id, 'Found Report Submitted for Review', `Your found report "${newPost.item_name}" was submitted and is pending Admin review.`, 'POST');
+      updateNotificationBadges();
       foundForm.reset();
       window.clearReportDraft('found');
       capturedPhotoPayload = null;
@@ -3423,7 +3443,7 @@ if ($('#verifySelfieCameraTrigger')) $('#verifySelfieCameraTrigger').addEventLis
         const ownerId = currentPost.post_type === 'LOST' ? currentPost.user_id : currentMatch.claimant_id;
         const finderId = currentPost.post_type === 'LOST' ? currentMatch.claimant_id : currentPost.user_id;
 
-        let meetup = rescheduling || (retryingPending ? pendingMeetupRecord : null);
+        let meetup = rescheduling || (retryingPending ? pendingMeetupRecord : null) || existingMeetup;
         if (!meetup) {
           meetup = {
             meetup_id: marbsDB.createId('MT'),
@@ -3444,7 +3464,16 @@ if ($('#verifySelfieCameraTrigger')) $('#verifySelfieCameraTrigger').addEventLis
           marbsDB.data.meetups.unshift(meetup);
           pendingMeetupWasReschedule = false;
         } else {
-          Object.assign(meetup, { place_id: placeId, place_name: place.name, date, time });
+          Object.assign(meetup, {
+            place_id: placeId,
+            place_name: place.name,
+            date,
+            time,
+            owner_confirmed_return: false,
+            finder_confirmed_return: false,
+            proposed_by: user.user_id,
+            updated_at: new Date().toISOString()
+          });
           pendingMeetupWasReschedule = isReschedule;
         }
         pendingMeetupRecord = meetup;
@@ -4417,6 +4446,8 @@ if ($('#verifySelfieCameraTrigger')) $('#verifySelfieCameraTrigger').addEventLis
         form.reset();
         activeReportTarget = { type: 'GENERAL', id: '' };
         configureReportModal('GENERAL');
+        marbsDB.addNotification(authUser.uid, isFeedback ? 'Feedback Sent to Admin' : 'Report Sent to Admin', isFeedback ? 'Your feedback has been received by the Admin team.' : 'Your moderation report has been received and is pending review.', 'SYSTEM');
+        updateNotificationBadges();
         showToast(isFeedback
           ? 'Thank you. Your feedback was sent to the admin team.'
           : 'Report submitted privately to the moderation team.');
@@ -4623,6 +4654,8 @@ if ($('#verifySelfieCameraTrigger')) $('#verifySelfieCameraTrigger').addEventLis
         user.verification_status = 'PENDING';
         marbsDB.data.id_verifications.unshift(verification);
         marbsDB.logAudit('ID_VERIFICATION_SUBMITTED', `User ${user.user_id} submitted ${idType} for review`);
+        marbsDB.addNotification(user.user_id, 'ID Verification Submitted', `Your ${idType} submission is now pending Admin review.`, 'VERIFICATION');
+        updateNotificationBadges();
         marbsDB.save();
 
         $('#idVerificationModal').classList.remove('active');
@@ -5865,6 +5898,21 @@ if ($('#verifySelfieCameraTrigger')) $('#verifySelfieCameraTrigger').addEventLis
     }
 
     marbsDB.logAudit(`ID_${newStatus}`, `Admin updated identity verification for user ${ver.user_id || ver.full_legal_name} to ${newStatus}`);
+    if (targetUid) {
+      const notifTitle = newStatus === 'VERIFIED'
+        ? 'ID Verification Approved'
+        : newStatus === 'REJECTED'
+          ? 'ID Verification Rejected'
+          : `ID Verification ${newStatus}`;
+      const reasonNote = ver.rejection_reason ? ` Reason: ${ver.rejection_reason}` : '';
+      const notifBody = newStatus === 'VERIFIED'
+        ? 'Your identity verification has been approved! You earned +50 Marbs Points.'
+        : newStatus === 'REJECTED'
+          ? `Your identity verification was not approved.${reasonNote} Please review and resubmit.`
+          : `Your identity verification status was updated to ${newStatus}.`;
+      marbsDB.addNotification(targetUid, notifTitle, notifBody, 'VERIFICATION');
+      updateNotificationBadges();
+    }
     marbsDB.save();
     renderAdminPortal();
     renderUserDashboard();
@@ -6145,6 +6193,7 @@ if ($('#verifySelfieCameraTrigger')) $('#verifySelfieCameraTrigger').addEventLis
     const user = marbsDB.getCurrentUser();
     const userNotifications = marbsDB.data.notifications.filter(n => user && n.user_id === user.user_id);
     const count = userNotifications.filter(n => !n.read).length;
+    updateMessagesBadge();
     const badge = $('#notifBadge');
     if (badge) {
       if (count > 0) {
@@ -6195,6 +6244,255 @@ if ($('#verifySelfieCameraTrigger')) $('#verifySelfieCameraTrigger').addEventLis
       }
     }
     updateVerificationNavIndicator();
+  }
+
+  function updateMessagesBadge() {
+    const user = marbsDB.getCurrentUser();
+    const unreadCount = user && user.user_id
+      ? (marbsDB.data.messages || []).filter(m => m.receiver_id === user.user_id && !m.read).length
+      : 0;
+    ['#messagesBadge', '#mobileMessagesBadge', '#inboxUnreadHeaderBadge'].forEach(sel => {
+      const el = $(sel);
+      if (!el) return;
+      if (unreadCount > 0) {
+        el.style.display = sel === '#messagesBadge' ? 'flex' : 'inline-block';
+        el.textContent = unreadCount;
+      } else {
+        el.style.display = 'none';
+      }
+    });
+  }
+
+  let activeInboxThreadKey = null;
+
+  function getInboxThreadsForUser(user) {
+    if (!user || !user.user_id) return [];
+    const threadMap = new Map();
+    const allMessages = (marbsDB.data.messages || []).filter(
+      m => m.sender_id === user.user_id || m.receiver_id === user.user_id
+    );
+
+    const ensureThread = (postId, counterpartyId, matchId = null) => {
+      if (!postId || !counterpartyId || counterpartyId === user.user_id) return null;
+      const key = `${postId}::${counterpartyId}`;
+      if (!threadMap.has(key)) {
+        const post = (marbsDB.data.posts || []).find(p => p.post_id === postId);
+        const counterparty = marbsDB.getUserById(counterpartyId);
+        threadMap.set(key, {
+          key,
+          postId,
+          counterpartyId,
+          matchId,
+          postTitle: post ? `${post.item_name} (${post.post_type})` : `Report #${postId}`,
+          counterpartyName: counterparty ? (counterparty.name || counterparty.alias || 'Participant') : 'Participant',
+          messages: [],
+          unreadCount: 0,
+          lastTimestamp: 0
+        });
+      }
+      return threadMap.get(key);
+    };
+
+    allMessages.forEach(msg => {
+      const counterpartyId = msg.sender_id === user.user_id ? msg.receiver_id : msg.sender_id;
+      const thread = ensureThread(msg.post_id, counterpartyId, msg.match_id || null);
+      if (!thread) return;
+      thread.messages.push(msg);
+      if (msg.receiver_id === user.user_id && !msg.read) {
+        thread.unreadCount += 1;
+      }
+      const ts = new Date(msg.timestamp || 0).getTime();
+      if (ts > thread.lastTimestamp) thread.lastTimestamp = ts;
+    });
+
+    // Also include active meetups even if no messages have been sent yet
+    (marbsDB.data.meetups || []).forEach(mt => {
+      if (mt.owner_id !== user.user_id && mt.finder_id !== user.user_id) return;
+      const counterpartyId = mt.owner_id === user.user_id ? mt.finder_id : mt.owner_id;
+      const postId = mt.lost_post_id || mt.found_post_id;
+      const thread = ensureThread(postId, counterpartyId, mt.match_id || null);
+      if (thread && !thread.lastTimestamp) {
+        thread.lastTimestamp = new Date(mt.created_at || 0).getTime();
+      }
+    });
+
+    return Array.from(threadMap.values()).sort((a, b) => b.lastTimestamp - a.lastTimestamp);
+  }
+
+  function openUnifiedInboxModal(preselectPostId = null, preselectCounterpartyId = null) {
+    const user = marbsDB.getCurrentUser();
+    if (!user) {
+      showToast('Please sign in to view your messages.', 'warning');
+      return;
+    }
+    const modal = $('#unifiedInboxModal');
+    if (!modal) return;
+    modal.classList.add('active');
+
+    const threads = getInboxThreadsForUser(user);
+    if (preselectPostId && preselectCounterpartyId) {
+      activeInboxThreadKey = `${preselectPostId}::${preselectCounterpartyId}`;
+    } else if (!activeInboxThreadKey || !threads.some(t => t.key === activeInboxThreadKey)) {
+      activeInboxThreadKey = threads.length > 0 ? threads[0].key : null;
+    }
+
+    renderUnifiedInbox(true);
+  }
+
+  function renderUnifiedInbox(scrollBottom = true) {
+    const modal = $('#unifiedInboxModal');
+    if (!modal || !modal.classList.contains('active')) return;
+    const user = marbsDB.getCurrentUser();
+    if (!user) return;
+
+    const threads = getInboxThreadsForUser(user);
+    const listEl = $('#inboxThreadList');
+    const bodyEl = $('#unifiedInboxBody');
+    const backBtn = $('#inboxMobileBackBtn');
+
+    if (listEl) {
+      if (threads.length === 0) {
+        listEl.innerHTML = `
+          <div class="inbox-empty-state">
+            <strong>No conversations yet</strong>
+            <p style="font-size: 12px; margin-top: 6px;">When you coordinate a lost or found item with an owner or finder, your messages will appear here.</p>
+          </div>
+        `;
+      } else {
+        listEl.innerHTML = threads.map(t => {
+          const lastMsg = t.messages[t.messages.length - 1];
+          const preview = lastMsg ? escapeHtml(lastMsg.message) : 'Meetup scheduled — say hello!';
+          const timeStr = t.lastTimestamp ? new Date(t.lastTimestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+          const isActive = t.key === activeInboxThreadKey;
+          return `
+            <button type="button" class="inbox-thread-item ${isActive ? 'active' : ''}" data-thread-key="${escapeHtml(t.key)}">
+              <div class="inbox-thread-top">
+                <span class="inbox-thread-name">${escapeHtml(t.counterpartyName)}</span>
+                <span class="inbox-thread-time">${timeStr}</span>
+              </div>
+              <div class="inbox-thread-post">${escapeHtml(t.postTitle)}</div>
+              <div class="inbox-thread-bottom">
+                <span class="inbox-thread-preview">${preview}</span>
+                ${t.unreadCount > 0 ? `<span class="inbox-thread-unread">${t.unreadCount}</span>` : ''}
+              </div>
+            </button>
+          `;
+        }).join('');
+
+        listEl.querySelectorAll('[data-thread-key]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            activeInboxThreadKey = btn.dataset.threadKey;
+            if (bodyEl) bodyEl.classList.add('thread-selected');
+            if (backBtn && window.innerWidth <= 768) backBtn.style.display = 'inline-flex';
+            renderUnifiedInbox(true);
+          });
+        });
+      }
+    }
+
+    const activeThread = threads.find(t => t.key === activeInboxThreadKey) || null;
+    const headerEl = $('#inboxChatHeader');
+    const composerEl = $('#inboxComposer');
+    const messagesEl = $('#inboxMessagesContainer');
+
+    if (!activeThread) {
+      if (headerEl) headerEl.style.display = 'none';
+      if (composerEl) composerEl.style.display = 'none';
+      if (messagesEl) {
+        messagesEl.innerHTML = `<div class="inbox-empty-state">${threads.length ? 'Select a conversation to start messaging.' : 'No active conversations.'}</div>`;
+      }
+      return;
+    }
+
+    if (headerEl) headerEl.style.display = 'flex';
+    if (composerEl) composerEl.style.display = 'flex';
+    if ($('#inboxCounterpartyName')) $('#inboxCounterpartyName').textContent = activeThread.counterpartyName;
+    if ($('#inboxPostTitle')) $('#inboxPostTitle').textContent = activeThread.postTitle;
+
+    // Mark unread messages in this thread as read
+    const hadUnread = activeThread.messages.some(m => m.receiver_id === user.user_id && !m.read);
+    if (hadUnread) {
+      markVerificationMessagesRead(m => m.post_id === activeThread.postId && m.sender_id === activeThread.counterpartyId);
+      updateMessagesBadge();
+    }
+
+    if (messagesEl) {
+      const sorted = [...activeThread.messages].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+      if (sorted.length === 0) {
+        messagesEl.innerHTML = `<div class="inbox-empty-state">No messages yet. Send a message below to coordinate your safe pickup.</div>`;
+      } else {
+        messagesEl.innerHTML = sorted.map(msg => {
+          const isMine = msg.sender_id === user.user_id;
+          const timeStr = new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          return `
+            <div class="messenger-bubble ${isMine ? 'mine' : 'other'}">
+              <div>${escapeHtml(msg.message)}</div>
+              <div class="messenger-bubble-time">${msg._syncPending ? 'Not sent yet' : `${timeStr}${isMine ? ' · Sent' : ''}`}</div>
+            </div>
+          `;
+        }).join('');
+        if (scrollBottom) messagesEl.scrollTop = messagesEl.scrollHeight;
+      }
+    }
+  }
+
+  async function handleSendInboxMessage() {
+    const input = $('#inboxMessageInput');
+    const sendBtn = $('#inboxSendBtn');
+    const user = marbsDB.getCurrentUser();
+    if (!input || !user || !activeInboxThreadKey) return;
+    const text = input.value.trim();
+    if (!text) return;
+
+    const threads = getInboxThreadsForUser(user);
+    const thread = threads.find(t => t.key === activeInboxThreadKey);
+    if (!thread) return;
+
+    if (sendBtn) sendBtn.disabled = true;
+    input.value = '';
+    try {
+      const msg = marbsDB.addMessage(thread.postId, user.user_id, thread.counterpartyId, text, thread.matchId);
+      renderUnifiedInbox(true);
+      if (typeof marbsDB.syncRecordToFirestore === 'function') {
+        const ok = await marbsDB.syncRecordToFirestore('messages', msg);
+        if (!ok) {
+          msg._syncPending = true;
+          renderUnifiedInbox(false);
+          showToast('Message saved locally; will sync when online.', 'warning');
+        }
+      }
+    } catch (err) {
+      console.error('Failed to send inbox message:', err);
+      showToast('Could not send message. Please try again.', 'error');
+    } finally {
+      if (sendBtn) sendBtn.disabled = false;
+      input.focus();
+    }
+  }
+
+  function setupUnifiedInbox() {
+    $('#unifiedInboxClose')?.addEventListener('click', () => {
+      $('#unifiedInboxModal')?.classList.remove('active');
+    });
+    $('#inboxMobileBackBtn')?.addEventListener('click', () => {
+      $('#unifiedInboxBody')?.classList.remove('thread-selected');
+      const backBtn = $('#inboxMobileBackBtn');
+      if (backBtn) backBtn.style.display = 'none';
+    });
+    $('#inboxSendBtn')?.addEventListener('click', handleSendInboxMessage);
+    $('#inboxMessageInput')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        handleSendInboxMessage();
+      }
+    });
+    $('#inboxOpenContextBtn')?.addEventListener('click', () => {
+      const user = marbsDB.getCurrentUser();
+      const thread = getInboxThreadsForUser(user).find(t => t.key === activeInboxThreadKey);
+      if (!thread) return;
+      $('#unifiedInboxModal')?.classList.remove('active');
+      window.openMessengerForPost(thread.postId, thread.counterpartyId, thread.matchId);
+    });
   }
 
   function openNotificationsModal() {
